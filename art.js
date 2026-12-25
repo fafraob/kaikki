@@ -1,7 +1,7 @@
 /* Original card illustrations, drawn as flat SVG shapes. */
 const Art = (() => {
   const C = { spruce: '#24505a', ink: '#1d2f36', snow: '#f7f8f5', mist: '#cfdcdc', sky: '#8fb3bd',
-    berry: '#b93a45', leaf: '#5f8a72', sun: '#e5b13f', dusk: '#17343d' };
+    berry: '#b93a45', leaf: '#5f8a72', sun: '#e5b13f' };
   const svg = (bg, body, fit = 'meet') =>
     `<svg viewBox="0 0 320 240" preserveAspectRatio="xMidYMid ${fit}" aria-hidden="true"><rect x="-2000" y="-400" width="4400" height="1040" fill="${bg}"/>${body}</svg>`;
   const leaf = (x, y, r, fill) =>
@@ -36,14 +36,19 @@ const Art = (() => {
       `<rect x="112" y="112" width="96" height="88" fill="${C.berry}"/><rect x="146" y="134" width="28" height="28" fill="${C.sun}"/><path d="M160 134V162M146 148H174" stroke="${C.snow}" stroke-width="4"/>` +
       `<path d="M96 118L160 66L224 118Z" fill="${C.snow}"/>` +
       hill('M-2000 184H-400Q-40 160 80 182T320 176T720 180H2400V700H-2000Z', C.snow)),
-    lights: () => svg(C.dusk,
-      `<g fill="none" stroke-linecap="round"><path d="M-60 92C40 20 90 130 180 66S300 40 400 78" stroke="#6fb79b" stroke-width="26"/><path d="M-60 126C50 60 100 160 190 102S310 78 400 112" stroke="#a9d8b8" stroke-width="13"/><path d="M-60 54C40-10 100 84 180 28S300 6 400 40" stroke="#d58f9b" stroke-width="9"/></g>` +
-      hill('M-400 214L20 160L84 200L160 150L238 204L300 168L720 214V700H-400Z', '#0e242b') +
-      tree(52, 214, 46, C.spruce) + tree(272, 216, 54, C.spruce) + tree(240, 218, 36, C.spruce), 'slice'),
-    tide: () => svg('#dbe4e2',
-      `<circle cx="160" cy="84" r="44" fill="${C.snow}"/>` +
-      [[128, C.sky], [156, '#4f8391'], [186, C.spruce]].map(([y, f], i) =>
-        `<path transform="translate(${i * 20 - 40} 0)" d="M-1640 ${y}${'q20 -24 40 0t40 0'.repeat(46)}V700H-1640Z" fill="${f}"/>`).join('')),
+    lights: () => svg('#0b1f2b',
+      [[20, 24], [70, 58], [118, 16], [204, 34], [262, 14], [300, 70], [40, 104], [282, 118], [-60, 40], [-120, 90], [390, 36], [450, 100], [150, 60]]
+        .map(([x, y], i) => `<circle class="star" cx="${x}" cy="${y}" r="${1.6 + (i % 3) * 0.7}" fill="#f7f8f5" style="--i:${i}"/>`).join('') +
+      `<g fill="none" stroke-linecap="round">${[
+        ['a', 58, '#e06a9a', 14, 0.9], ['b', 84, '#4fe0a0', 34, 0.95], ['c', 118, '#a5f2c4', 16, 0.9], ['d', 142, '#3fb7c9', 10, 0.85]]
+        .map(([c, y, color, w, o]) => `<path class="band ${c}" opacity="${o}" stroke="${color}" stroke-width="${w}" d="M-1640 ${y}${'q50 -64 100 0t100 0'.repeat(20)}"/>`).join('')}</g>` +
+      hill('M-2000 214H-400L20 172L84 206L160 164L238 208L300 178L720 214H2400V700H-2000Z', '#061219') +
+      tree(52, 222, 50, '#143a42') + tree(272, 224, 58, '#143a42') + tree(238, 226, 38, '#143a42') + tree(86, 226, 34, '#143a42')),
+    tide: () => svg('#123c4a',
+      `<circle cx="160" cy="70" r="52" fill="#f3e6b8"/><circle cx="142" cy="58" r="8" fill="#e2d096"/><circle cx="176" cy="84" r="11" fill="#e2d096"/>` +
+      `<g class="boat"><path d="M118 122H202L186 148H134Z" fill="${C.berry}"/><path d="M158 60V118H116Z" fill="${C.snow}"/><path d="M165 74V118H196Z" fill="${C.sun}"/></g>` +
+      [[146, '#7fc4cf', 'a'], [174, '#3d93a5', 'b'], [206, '#1f6476', 'c']].map(([y, f, c]) =>
+        `<path class="wave ${c}" d="M-1640 ${y}${'q30 -44 60 0t60 0'.repeat(32)}V700H-1640Z" fill="${f}"/>`).join('')),
     trail: () => svg('#ecdfbd',
       `<circle cx="262" cy="54" r="22" fill="${C.berry}"/>` +
       [1, 2, 3, 4, 5, 6].map((n, i) => {
@@ -52,11 +57,14 @@ const Art = (() => {
           `<circle cx="${x + (n < 4 ? 19 : 12 + (k % 2) * 14)}" cy="${top + 13 + (n < 4 ? k : Math.floor(k / 2)) * 13}" r="4" fill="${C.snow}"/>`).join('');
         return `<rect x="${x}" y="${top}" width="38" height="700" rx="5" fill="${i % 2 ? C.leaf : C.spruce}"/>${dots}`;
       }).join('')),
-    midsummer: () => svg('#f1e3b4',
-      `<g transform="translate(160 118)">${Array.from({ length: 12 }, (_, i) =>
-        `<path transform="rotate(${i * 30})" d="M0-44C15-60 13-86 0-98C-13-86-15-60 0-44Z" fill="${i % 2 ? C.berry : C.sun}"/>`).join('')}` +
-      `<circle r="36" fill="${C.sun}"/><circle r="36" fill="none" stroke="${C.spruce}" stroke-width="5"/>` +
-      `<path d="M-13-3v2M13-3v2" stroke="${C.spruce}" stroke-width="6" stroke-linecap="round"/><path d="M-13 11Q0 22 13 11" fill="none" stroke="${C.spruce}" stroke-width="4" stroke-linecap="round"/></g>`),
+    midsummer: () => svg('#f4c33f',
+      [[24, 40], [58, 196], [292, 34], [300, 190], [-40, 120], [360, 112], [-110, 40], [430, 200], [-130, 200], [440, 40]].map(([x, y], i) =>
+        `<g transform="translate(${x} ${y})">${Array.from({ length: 5 }, (_, k) => `<circle cx="${(Math.cos(k * 1.2566) * 9).toFixed(1)}" cy="${(Math.sin(k * 1.2566) * 9).toFixed(1)}" r="6.500" fill="${i % 2 ? C.snow : C.berry}"/>`).join('')}<circle r="5" fill="${i % 2 ? C.sun : C.snow}"/></g>`).join('') +
+      `<g transform="translate(160 120)"><g class="petals">${Array.from({ length: 24 }, (_, i) => {
+        const long = i % 2 === 0;
+        return `<path transform="rotate(${i * 15})" d="${long ? 'M0-48C18-68 15-98 0-114C-15-98-18-68 0-48Z' : 'M0-46C11-60 9-78 0-88C-9-78-11-60 0-46Z'}" fill="${long ? C.berry : C.snow}"/>`;
+      }).join('')}</g><circle r="46" fill="#ffdf74" stroke="${C.spruce}" stroke-width="6"/>` +
+      `<path d="M-16-6v3M16-6v3" stroke="${C.spruce}" stroke-width="8" stroke-linecap="round"/><path d="M-17 12Q0 28 17 12" fill="none" stroke="${C.spruce}" stroke-width="5" stroke-linecap="round"/></g>`),
   };
 
   const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };

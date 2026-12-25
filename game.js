@@ -51,7 +51,7 @@
   function newGame(names, { target = DEFAULT_TARGET, own = false, cards = true } = {}, rng = randomInt) {
     if (names.length < 2 || names.length > MAX_PLAYERS) throw new Error('Kaikki needs 2 to 10 players');
     const s = {
-      version: 3,
+      version: 4,
       target,
       own,
       cards: cards || !own,
@@ -69,8 +69,8 @@
     s.phase = 'draw'; // on screen: roll | select | cleared, own dice: enter, both: ended | over
     s.card = null;
     s.carried = 0; // points from cards already completed this turn
-    s.run = 0; // own dice: points collected this turn, not banked yet
-    s.tides = 0; // Tide cards this turn, applied to the leader on banking
+    s.tides = 0; // Tide cards completed this turn, applied to the leader on banking
+    s.kaikki = null; // the last completed card: { type, value, from, to }
     s.result = null;
     if (s.cards) return draw(s, rng);
     resetDice(s);
@@ -154,36 +154,53 @@
   }
 
   function draw(s, rng = randomInt) {
-    if (s.phase !== 'draw' && s.phase !== 'cleared' && !canDrawMore(s)) return;
+    if (s.phase !== 'draw' && s.phase !== 'cleared') return;
     if (!s.deck.length) s.deck = newDeck(rng);
     s.card = s.deck.pop();
     resetDice(s);
     s.cleared = 0;
-    if (s.card.type === 'snow') end(s, 'snow', 0, s.own ? s.run : s.carried);
+    if (s.card.type === 'snow') end(s, 'snow', 0, s.carried);
     else s.phase = s.own ? 'enter' : 'roll';
-    // Tide has no stopping, so any points entered later mean it was completed
-    if (s.own && s.card.type === 'tide') s.tides++;
   }
 
-  // Own dice. The players add up the turn themselves, bonuses included.
-  const canDrawMore = (s) => s.phase === 'enter' && s.cards && !['lights', 'midsummer'].includes(s.card.type);
-  const canEnter = (s, points) => s.phase === 'enter' && points > 0 && points % 50 === 0 &&
-    !(s.card && s.card.type === 'midsummer');
-  const canWin = (s) => s.phase === 'enter' && (!s.cards || s.card.type === 'midsummer');
+  // Own dice: the players type dice points, the app adds what the card is worth.
+  // Without a card on this device (card is null) they add the card's bonus themselves.
+  const countsDice = (s) => !s.card || ['berries', 'echo', 'lights'].includes(s.card.type);
+  const canCollect = (s, points) => s.phase === 'enter' && countsDice(s) && points > 0 && points % 50 === 0;
 
   function collect(s, points) {
-    if (canEnter(s, points)) s.run += points;
+    if (canCollect(s, points)) s.dicePoints += points;
   }
 
-  // Bank what was collected plus the points just typed
-  const canBankRun = (s, points = 0) => canEnter(s, s.run + points);
-  function bankRun(s, points = 0) {
-    if (canBankRun(s, points)) end(s, 'banked', s.run + points, 0);
+  // Six dice always score something, so Berries and Echo need dice points first
+  function canKaikki(s, points = 0) {
+    if (s.phase !== 'enter' || !s.card || s.card.type === 'lights') return false;
+    return !countsDice(s) || s.dicePoints + points > 0;
+  }
+  function kaikki(s, points = 0) {
+    if (!canKaikki(s, points)) return;
+    collect(s, points);
+    completeCard(s);
   }
 
-  function loseRun(s) {
-    if (s.phase === 'enter') end(s, 'none', 0, s.run);
+  // Northern Lights always ends with what the player has, even if that is nothing
+  function canBankOwn(s, points = 0) {
+    if (s.phase === 'cleared') return true;
+    if (s.phase !== 'enter' || !countsDice(s)) return false;
+    return Boolean(s.card && s.card.type === 'lights') || turnPoints(s) + points > 0;
   }
+  function bankOwn(s, points = 0) {
+    if (!canBankOwn(s, points)) return;
+    collect(s, points);
+    end(s, s.card && s.card.type === 'lights' ? 'lights' : 'banked', turnPoints(s), 0);
+  }
+
+  const canFail = (s) => s.phase === 'enter' && !(s.card && s.card.type === 'lights');
+  function fail(s) {
+    if (canFail(s)) end(s, 'none', 0, turnPoints(s));
+  }
+
+  const canWin = (s) => s.phase === 'enter' && !s.cards;
 
   // Cards on another device: the writer notes completed Tides, 0 to 2.
   function cycleTides(s) {
@@ -234,6 +251,11 @@
   function clearSix(s) {
     if (!completesSix(s)) return;
     keepSelected(s);
+    completeCard(s);
+  }
+
+  // Apply the card's effect to the points of this turn.
+  function completeCard(s) {
     s.cleared++;
     const type = s.card.type;
     if (type === 'midsummer') {
@@ -241,10 +263,11 @@
         midsummerWin(s);
       } else {
         resetDice(s);
-        s.phase = 'roll';
+        s.phase = s.own ? 'enter' : 'roll';
       }
       return;
     }
+    const from = turnPoints(s);
     if (type === 'tide') {
       s.carried += 1000;
       s.tides++;
@@ -256,6 +279,7 @@
       if (type === 'echo') s.carried *= 2;
     }
     s.dicePoints = 0;
+    s.kaikki = { type, value: s.card.value, from, to: s.carried };
     if (type === 'lights') {
       resetDice(s);
       s.phase = 'roll';
@@ -283,6 +307,7 @@
 
   function canBank(s) {
     if (s.phase === 'cleared') return true;
+    if (s.own) return canBankOwn(s);
     return s.phase === 'select' && CARDS[s.card.type].canStop && s.selected.length > 0 && !completesSix(s);
   }
 
@@ -321,6 +346,6 @@
 
   return {
     randomInt, detachCards, DEFAULT_TARGET, DICE, MAX_PLAYERS, CARDS, newDeck, newGame, scoreDice, dieScores, canToggle, toggle,
-    canDrawMore, canEnter, canWin, collect, canBankRun, bankRun, loseRun, cycleTides, winWithMidsummer, completesSix, turnPoints, leaders, draw, canRoll, roll, clearSix, canBank, bank, next,
+    canCollect, collect, canKaikki, kaikki, canBankOwn, bankOwn, canFail, fail, canWin, cycleTides, winWithMidsummer, completesSix, turnPoints, leaders, draw, canRoll, roll, clearSix, canBank, bank, next,
   };
 });

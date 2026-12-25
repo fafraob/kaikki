@@ -8,13 +8,13 @@
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
   const DECK = 'kaikki.deck';
-  const STAY = ['snow', 'bust', 'lights']; // results that stay on screen until someone taps Next
+  const STAY = ['snow', 'bust', 'lights']; // results that stay on screen until someone taps Next; with own dice only snow does
 
   const CARD_TEXT = {
     berries: { big: (c) => `+${c.value}`, rule: (c) => `Set aside all six dice to add ${c.value} points.` },
     echo: { big: () => '×2', rule: () => 'Set aside all six dice to double this turn’s points.' },
     snow: { big: () => 'Turn over', rule: () => 'Your turn ends here and its points are lost.' },
-    lights: { big: () => 'Keep rolling', rule: () => 'Roll until nothing scores, then keep every point.' },
+    lights: { big: () => 'Keep it all', rule: () => 'Keep rolling until nothing scores. You keep every point!' },
     tide: { big: () => '+/− 1,000', rule: () => 'Set aside all six: +1,000 for you, −1,000 for the leader. No stopping.' },
     trail: { big: () => '2,000', rule: () => 'Collect 1, 2, 3, 4, 5 and 6 for 2,000 points. No stopping.' },
     midsummer: { big: () => 'Win it all', rule: () => 'Set aside all six dice twice in a row to win the game. No stopping.' },
@@ -37,7 +37,7 @@
   let game = saved && saved.version >= 2 ? upgrade(saved) : null;
   const setup = { names: ['', ''], target: K.DEFAULT_TARGET, own: false, cards: true, ...store.get(SETUP) };
   // Steps that can be undone. On-screen games forget them at each roll, so nobody can take back a roll.
-  let history = ((game && store.get(HISTORY)) || []).filter((h) => h.game);
+  let history = ((game && store.get(HISTORY)) || []).filter((h) => h.game).map((h) => ({ ...h, game: upgrade(h.game) }));
   let entry = ''; // own dice: the total being typed
   let deck = store.get(DECK); // this device as the card deck: { left, drawn }
   let link = null; // connection between score keeper and deck screens
@@ -48,14 +48,18 @@
 
   // Games saved by an earlier version
   function upgrade(s) {
-    s.run = s.run || 0;
-    if (s.version === 3) return s;
-    s.version = 3;
+    if (s.version === 4) return s;
+    if (s.version === 3) {
+      s.version = 4;
+      if (s.own) s.dicePoints = s.run || 0;
+      if (s.own && s.card && s.card.type === 'tide' && s.phase === 'enter') s.tides--; // now counted when completed
+      return s;
+    }
+    s.version = 4;
     s.cards = true;
     if (s.phase === 'draw') K.draw(s);
     else if (s.own && (s.phase === 'select' || s.phase === 'cleared')) {
-      if (s.phase === 'select' && s.card.type === 'tide') s.tides++;
-      s.phase = 'enter';
+      if (s.phase === 'select') s.phase = 'enter';
     } else if (K.completesSix(s) && s.card.type !== 'lights') K.clearSix(s);
     return s;
   }
@@ -108,10 +112,10 @@
   }
 
   // Points of the running turn: collected, but not banked yet
-  const typed = () => (K.canEnter(game, Number(entry)) ? Number(entry) : 0);
+  const typed = () => (K.canCollect(game, Number(entry)) ? Number(entry) : 0);
   function pending() {
     if (game.phase === 'ended' || game.phase === 'over') return 0;
-    return game.own ? game.run + typed() : K.turnPoints(game);
+    return K.turnPoints(game) + (game.own ? typed() : 0);
   }
 
   function scoresView(s, extra) {
@@ -122,13 +126,30 @@
       </li>`).join('')}</ol>`;
   }
 
-  function cardView(card) {
+  const SPECIAL = ['lights', 'tide', 'midsummer'];
+  function cardView(card, stamp) {
     const t = CARD_TEXT[card.type];
-    return `<article class="card face ${animate === 'card' ? 'flip' : ''}">
-      <div class="art">${Art.card(card)}</div>
+    const special = SPECIAL.includes(card.type) ? `special ${card.type}` : '';
+    // --t keeps moving pictures in step when the screen is redrawn
+    return `<article class="card face ${special} ${animate === 'card' ? 'flip' : ''}">
+      <div class="art" style="--t:-${Math.round(performance.now())}ms">${Art.card(card)}${stamp ? `<b class="stamp">${esc(stamp)}</b>` : ''}</div>
       <div class="text"><h2>${K.CARDS[card.type].name}</h2><strong>${t.big(card)}</strong><p>${t.rule(card)}</p></div>
     </article>`;
   }
+
+  // What a Kaikki was worth, for example "750 + 400 = 1,150"
+  function kaikkiSum(k) {
+    if (k.type === 'echo') return `${fmt(k.from)} × 2 = ${fmt(k.to)}`;
+    return k.from ? `${fmt(k.from)} + ${fmt(k.to - k.from)} = ${fmt(k.to)}` : `+${fmt(k.to)}`;
+  }
+  const bonusText = (card) => ({ berries: `+${card.value}`, echo: '×2', tide: '+1,000', trail: '+2,000' }[card.type] || '');
+  // Sticker on the card once it is completed
+  function stampText() {
+    const s = game;
+    if (s.phase === 'cleared') return `Kaikki! ${bonusText(s.card)}`;
+    return s.card && s.card.type === 'midsummer' && s.cleared === 1 ? 'Kaikki! 1 of 2' : '';
+  }
+  const needsKeys = () => game.phase !== 'cleared' && (!game.card || ['berries', 'echo', 'lights', 'snow'].includes(game.card.type));
 
   // One line on how a turn ended
   function outcome(r, who) {
@@ -155,10 +176,14 @@
     switch (s.phase) {
       case 'enter': {
         const lead = s.tides ? K.leaders(s).map((i) => s.players[i].name) : [];
+        const card = s.card && s.card.type;
         if (Number(entry) % 50) return 'Points go in steps of 50.';
-        if (s.card && s.card.type === 'midsummer') return `${who}, two Kaikkis in a row win the game.`;
-        if (lead.length && (!s.cards || pending())) return `${lead.join(' and ')} will lose ${fmt(s.tides * 1000)}.`;
-        return s.run ? 'Add more points, or bank.' : `${who}, roll and type in your points.`;
+        if (card === 'midsummer') return s.cleared ? 'One down! One more Kaikki wins the game.' : `${who}, two Kaikkis in a row win the game.`;
+        if (card === 'tide' || card === 'trail') return `${who}, get a Kaikki or lose it all.`;
+        if (card === 'lights') return `${who}, roll until nothing scores, then bank it all.`;
+        if (lead.length) return `${lead.join(' and ')} will lose ${fmt(s.tides * 1000)}.`;
+        if (card && pending()) return 'All six set aside? Tap Kaikki!';
+        return pending() ? 'Add more points, or bank.' : `${who}, roll and type in your points.`;
       }
       case 'roll':
         if (s.cleared) return s.card.type === 'midsummer' ? 'Kaikki! Once more to win the game.' : 'Kaikki! Roll all six again.';
@@ -170,7 +195,7 @@
         return s.card.type === 'trail' ? 'Tap the new numbers to set them aside.' : 'Tap the dice you want to set aside.';
       case 'cleared': {
         const lead = s.tides ? K.leaders(s).map((i) => s.players[i].name) : [];
-        return `Kaikki! Bank${lead.length ? ` and hit ${lead.join(' and ')}` : ''}, or risk it all on another card.`;
+        return `Kaikki! ${s.kaikki ? kaikkiSum(s.kaikki) : ''}${lead.length ? `. ${lead.join(' and ')} will lose ${fmt(s.tides * 1000)}.` : ''}`;
       }
       case 'ended': return outcome(s.result, who);
       default: return '';
@@ -203,21 +228,23 @@
     const s = game;
     const tides = ['+/− Tide', '+/− Tide ✓', '+/− Tide ✓✓'][s.tides] || '';
     return `<div class="tools">${s.cards
-      ? `<button class="link" data-act="draw" data-key="draw" ${K.canDrawMore(s) ? '' : 'disabled'}>Kaikki! Next card</button>`
+      ? (['berries', 'echo'].includes(s.card.type) && s.phase === 'enter'
+        ? `<button class="btn kaikki" data-act="kaikki" data-key="kaikki" ${K.canKaikki(s, typed()) && (!entry || typed()) ? '' : 'disabled'}>Kaikki! ${bonusText(s.card)}</button>` : '')
       : `<button class="link" data-act="tide" data-key="tide" aria-label="Tides completed this turn: ${s.tides}">${tides}</button>
          <button class="link" data-act="win" data-key="win">Midsummer win</button>`}${undoButton()}</div>`;
   }
 
   // The turn so far, and the number being typed
   function turnFigure() {
-    if (!entry) return fmt(game.run);
-    return game.run ? `${fmt(game.run)} <span>+ ${fmt(Number(entry))}</span>` : fmt(Number(entry));
+    const held = K.turnPoints(game);
+    if (!entry) return fmt(held);
+    return held ? `${fmt(held)} <span>+ ${fmt(Number(entry))}</span>` : fmt(Number(entry));
   }
 
   // Cards on another device: who is playing and what they have typed takes the card's place
   function sheetView() {
     const s = game;
-    return `<div class="card sheet"><p>${esc(lastTurn())}</p><h2>${esc(s.players[s.current].name)}</h2><strong>${s.phase === 'enter' ? turnFigure() : 0}</strong><p>${esc(message())}</p>${
+    return `<div class="card sheet"><p>${esc(lastTurn())}</p><h2>${esc(s.players[s.current].name)}</h2><strong>${s.phase === 'ended' ? 0 : turnFigure()}</strong><p>${esc(message())}</p>${
       s.card ? `<p class="mini">${K.CARDS[s.card.type].name} <b>${CARD_TEXT[s.card.type].big(s.card)}</b></p>` : ''}</div>`;
   }
 
@@ -234,7 +261,7 @@
   }
 
   // A half-typed number such as 35 must not be dropped silently
-  const canBankNow = () => K.canBankRun(game, Number(entry));
+  const canBankNow = () => (!entry || typed()) && K.canBankOwn(game, typed());
 
   function actionsView() {
     const s = game;
@@ -242,12 +269,17 @@
       `<button class="btn ${primary ? 'primary' : ''}" data-act="${act}" data-key="${primary ? 'main' : act}" ${off ? 'disabled' : ''}>${label}</button>`;
     const pts = fmt(K.turnPoints(s));
     if (s.phase === 'enter') {
-      return btn('none', 'No points') + (s.card && s.card.type === 'midsummer' ? btn('win', 'Two Kaikkis: win', true)
-        : btn('add', typed() ? `Add ${fmt(typed())}` : 'Add', false, !typed())
-          + btn('enter', pending() ? `Bank ${fmt(pending())}` : 'Bank', true, !canBankNow()));
+      const card = s.card && s.card.type;
+      const bank = btn('enter', pending() ? `Bank ${fmt(pending())}` : card === 'lights' ? 'No points' : 'Bank', true, !canBankNow());
+      const add = btn('add', typed() ? `Add ${fmt(typed())}` : 'Add', false, !typed());
+      if (card === 'lights') return add + bank;
+      const none = btn('none', 'No points');
+      if (card === 'midsummer') return none + btn('kaikki', s.cleared ? 'Second Kaikki: win!' : 'First Kaikki', true);
+      if (card === 'tide' || card === 'trail') return none + btn('kaikki', `Kaikki! ${bonusText(s.card)}`, true);
+      return none + add + bank;
     }
     if (s.phase === 'roll') return btn('roll', 'Roll six dice', true);
-    if (s.phase === 'cleared') return btn('draw', 'Risk another card') + btn('bank', `Bank ${pts}`, true);
+    if (s.phase === 'cleared') return btn('draw', 'Risk a new card') + btn('bank', `Bank ${pts}`, true);
     if (s.phase === 'ended') {
       const next = s.players[(s.current + 1) % s.players.length].name;
       return btn('next', `Next: ${esc(next)}`, true);
@@ -264,10 +296,10 @@
     const points = s.phase === 'ended' ? fmt(s.result.gained) : s.own ? turnFigure() : fmt(K.turnPoints(s));
     return `${topbar()}<main class="table ${sheet ? 'writer' : ''}">
       ${scoresView(s, pending())}
-      <section class="stage" aria-label="${sheet ? 'Current player' : 'Current card'}">${sheet ? sheetView() : cardView(s.card)}</section>
+      <section class="stage" aria-label="${sheet ? 'Current player' : 'Current card'}">${sheet ? sheetView() : cardView(s.card, stampText())}</section>
       <section class="play" aria-label="Your turn">
         ${!sheet ? `<div class="status"><p>${last ? `<small>${esc(last)}</small>` : ''}${esc(message())}</p><div class="turn"><span>This turn</span><b>${points}</b></div></div>` : ''}
-        ${s.own ? ownTools() + keypadView() : diceView() + trayView()}
+        ${s.own ? ownTools() + (needsKeys() ? keypadView() : '') : diceView() + trayView()}
         <div class="actions">${actionsView()}</div>
       </section></main>`;
   }
@@ -288,6 +320,13 @@
 
   // This device lies on the table and shows the cards. It needs no link to the writer's device.
   const isDeck = () => /^#deck\b/i.test(location.hash);
+  // The whole screen takes on the colours of a special card
+  function setTheme() {
+    const card = isDeck() ? (deckCode() ? remote && !remote.winner && remote.card : deck && deck.drawn[deck.drawn.length - 1])
+      : game && game.phase !== 'over' && game.card;
+    document.body.dataset.card = card && SPECIAL.includes(card.type) ? card.type : '';
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor;
+  }
   const deckCode = () => (/^#deck=([a-z0-9]{6})$/i.exec(location.hash) || ['', ''])[1].toUpperCase();
   function deckView() {
     if (deckCode()) return linkedDeckView();
@@ -297,7 +336,7 @@
       <div class="actions"><button class="btn" data-act="deckBack" data-key="alt" ${deck.drawn.length > 1 ? '' : 'disabled'}>Previous</button>
       <button class="btn primary" data-act="deckNext" data-key="main">Next card</button></div></main>`;
   }
-  // Connected: a display of the score keeper's game, with its Next buttons
+  // Connected: a pure display of the score keeper's game
   function linkedDeckView() {
     const s = remote, on = linkStatus === 'on';
     const top = `<header class="top"><h1>Kaikki</h1><nav><button class="link" data-act="rules">Rules</button><a class="link" href="#">Close</a></nav></header>`;
@@ -308,26 +347,24 @@
     }
     const status = on ? s.text : 'Connection lost. Trying again…';
     return `${top}<main class="table deck linked">${scoresView(s, s.pending)}
-      <section class="stage" aria-label="Current card">${s.winner ? `<div class="card face"><div class="art">${Art.card({ type: 'midsummer' })}</div><div class="text"><h2>${esc(s.winner)} wins</h2></div></div>` : cardView(s.card)}</section>
-      <div class="status"><p>${on && s.last ? `<small>${esc(s.last)}</small>` : ''}${esc(status)}</p>${s.winner ? '' : `<div class="turn"><span>This turn</span><b>${fmt(s.pending)}</b></div>`}</div>
-      <div class="actions">${s.winner ? '' : s.next
-        ? `<button class="btn primary" data-act="ask" data-i="next" data-key="main" ${on ? '' : 'disabled'}>Next: ${esc(s.next)}</button>`
-        : `<button class="btn primary" data-act="ask" data-i="draw" data-key="main" ${on && s.canDraw ? '' : 'disabled'}>Kaikki! Next card</button>`}</div></main>`;
+      <section class="stage" aria-label="Current card">${s.winner ? `<div class="card face"><div class="art">${Art.card({ type: 'midsummer' })}</div><div class="text"><h2>${esc(s.winner)} wins</h2></div></div>` : cardView(s.card, on ? s.stamp : '')}</section>
+      <div class="status"><p>${on && s.last ? `<small>${esc(s.last)}</small>` : ''}${esc(status)}</p>${s.winner ? '' : `<div class="turn"><span>This turn</span><b>${fmt(s.pending)}</b></div>`}</div></main>`;
   }
 
   // Score keeper: what the deck screens need to know. id names this moment of the game,
-  // so that a late tap on the deck cannot act on a later one.
+  // so that the deck knows when a new card is up.
   let sent = '';
   function share(force) {
     if (!link || !game || !game.remote || isDeck()) return;
     const s = game, over = s.phase === 'over', who = s.players[s.current].name;
     const state = {
-      type: 'state', id: `${s.current}/${s.deck.length}/${s.phase}`,
+      type: 'state', id: `${s.current}/${s.deck.length}`,
       players: s.players, current: s.current, target: s.target, card: s.card,
       last: over ? '' : lastTurn(),
-      text: over ? '' : s.phase === 'ended' ? message() : `${who}, roll the dice.`,
-      next: s.phase === 'ended' ? s.players[(s.current + 1) % s.players.length].name : '',
-      pending: pending(), canDraw: K.canDrawMore(s), winner: over ? s.players[s.winners[0]].name : '',
+      text: over ? '' : s.phase === 'ended' ? message() : s.kaikki && s.phase === 'cleared' ? message()
+        : `${who}, ${s.cleared ? 'one more Kaikki wins the game!' : 'roll the dice.'}`,
+      stamp: stampText(),
+      pending: pending(), winner: over ? s.players[s.winners[0]].name : '',
     };
     const text = JSON.stringify(state);
     if (text === sent && !force) return;
@@ -344,7 +381,7 @@
     return {
       id: text(m.id), current: num(m.current), target: num(m.target) || K.DEFAULT_TARGET, card: { type: m.card.type, value },
       players: m.players.slice(0, K.MAX_PLAYERS).map((p) => ({ name: text(p && p.name, 16), score: num(p && p.score) })),
-      last: text(m.last), text: text(m.text), next: text(m.next, 16), pending: num(m.pending), canDraw: m.canDraw === true, winner: text(m.winner, 16),
+      last: text(m.last), text: text(m.text), stamp: text(m.stamp, 40), pending: num(m.pending), winner: text(m.winner, 16),
     };
   }
 
@@ -370,16 +407,11 @@
         render();
       },
       onMessage: (m) => {
-        if (!host) {
-          const state = m.type === 'state' && readState(m);
-          if (!state) return;
-          if (!remote || remote.id !== state.id) { animate = 'card'; turnChanged = performance.now(); }
-          remote = state;
-          render();
-        } else if (m.type === 'ask' && game && game.remote && m.id === `${game.current}/${game.deck.length}/${game.phase}`) {
-          if (m.what === 'next' && game.phase === 'ended') nextTurn();
-          if (m.what === 'draw' && K.canDrawMore(game)) makeMove('draw');
-        }
+        const state = !host && m.type === 'state' && readState(m);
+        if (!state) return;
+        if (!remote || remote.id !== state.id) animate = 'card';
+        remote = state;
+        render();
       },
     });
   }
@@ -433,6 +465,7 @@
     const key = document.activeElement && document.activeElement.dataset.key;
     const strip = app.querySelector('.scores');
     const scroll = strip ? strip.scrollLeft : 0;
+    setTheme();
     app.innerHTML = isDeck() ? deckView() : !game ? setupView() : game.phase === 'over' ? overView() : gameView();
     animate = '';
     if (key) {
@@ -516,7 +549,6 @@
     shuffle: shuffleDeck,
     showLink,
     join: () => joinDialog.showModal(),
-    ask: () => { link.send({ type: 'ask', what: remote.next ? 'next' : 'draw', id: remote.id }); },
     deckNext: turnDeck,
     deckBack: () => { deck.left.push(deck.drawn.pop()); showDeck(); },
   };
@@ -525,18 +557,15 @@
     key: (k) => { typeKey(k); },
     tide: () => K.cycleTides(game),
     win: () => K.winWithMidsummer(game),
-    enter: () => K.bankRun(game, Number(entry)),
-    none: () => K.loseRun(game),
-    draw: () => {
-      if (game.own && typed()) { K.collect(game, typed()); entry = ''; }
-      K.draw(game);
-      animate = 'card';
-    },
+    enter: () => K.bankOwn(game, typed()),
+    none: () => K.fail(game),
+    draw: () => { K.draw(game); animate = 'card'; },
+    kaikki: () => { K.kaikki(game, typed()); entry = ''; },
     add: () => { K.collect(game, typed()); entry = ''; },
     roll: () => { K.roll(game); animate = 'roll'; },
     rollAll: () => { K.clearSix(game); K.roll(game); animate = 'roll'; },
     toggle: (i) => { K.toggle(game, Number(i)); K.clearSix(game); }, // the sixth die completes a Kaikki at once
-    bank: () => K.bank(game),
+    bank: () => (game.own ? K.bankOwn(game) : K.bank(game)),
   };
 
   function typeKey(k) {
@@ -546,12 +575,13 @@
   function makeMove(name, i) {
     const before = { game: JSON.parse(JSON.stringify(game)), entry };
     play[name](i);
-    const undoable = game.own ? ['draw', 'win', 'add', 'enter', 'none'].includes(name)
+    const undoable = game.own ? ['draw', 'win', 'add', 'kaikki', 'enter', 'bank', 'none'].includes(name)
       : name === 'bank' || (name === 'toggle' && game.phase !== 'select');
     if (undoable) history = [...history, before].slice(-30);
     else if (!game.own && ['roll', 'rollAll', 'draw'].includes(name)) history = [];
     store.set(HISTORY, history);
-    if (game.phase === 'ended' && !STAY.includes(game.result.type)) return nextTurn();
+    const stay = game.own ? game.result && game.result.type === 'snow' : game.result && STAY.includes(game.result.type);
+    if (game.phase === 'ended' && !stay) return nextTurn();
     store.set(SAVE, game); // saved at once, so a reload cannot undo a roll
     render();
   }
@@ -562,7 +592,7 @@
     const name = b.dataset.act, i = b.dataset.i;
     stayAwake();
     // A quick second tap must not act for the next player or turn two cards
-    if ((play[name] || name === 'next' || name === 'deckNext' || name === 'ask') && performance.now() - turnChanged < 450) return;
+    if ((play[name] || name === 'next' || name === 'deckNext') && performance.now() - turnChanged < 450) return;
     if (name === 'deckNext') turnChanged = performance.now();
     if (act[name]) act[name](Number(i));
     else if (name === 'next') nextTurn();

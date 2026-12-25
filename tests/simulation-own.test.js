@@ -16,12 +16,15 @@ test('500 random games with real dice all finish and survive saving', () => {
       else {
         assert.equal(s.phase, 'enter');
         const luck = Math.random();
-        if (luck < 0.2 && K.canDrawMore(s)) K.draw(s);
-        else if (luck < 0.25) K.winWithMidsummer(s);
-        else if (luck < 0.3) K.cycleTides(s);
-        else if (luck < 0.5) K.loseRun(s);
-        else if (luck < 0.75) K.collect(s, 50 * Math.floor(Math.random() * 20));
-        else K.bankRun(s, 50 * Math.floor(Math.random() * 40));
+        const before = K.turnPoints(s);
+        if (luck < 0.3) K.collect(s, 50 * Math.floor(Math.random() * 20));
+        else if (luck < 0.5) K.fail(s);
+        else if (luck < 0.75) {
+          K.kaikki(s);
+          if (s.phase === 'cleared') assert.ok(K.turnPoints(s) > before);
+        } else if (luck < 0.8) K.cycleTides(s);
+        else if (luck < 0.82) K.winWithMidsummer(s);
+        else K.bankOwn(s, 50 * Math.floor(Math.random() * 40));
       }
       assert.ok(s.kept.length + s.selected.length <= 6);
       assert.ok(s.players.every((p) => p.score >= 0 && p.score % 50 === 0));
