@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Kaikki, a push-your-luck dice game</title>
+  <meta name="description" content="A free dice and card game for 2 to 10 players on one shared device.">
+  <meta name="theme-color" content="#e6ebe9">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app"><noscript>Kaikki needs JavaScript to run.</noscript></div>
+  <p id="live" class="sr-only" aria-live="polite"></p>
+
+  <dialog id="rules" aria-labelledby="rules-title">
+    <h2 id="rules-title">How to play</h2>
+    <p>Be the first to reach the points you chose at the start, normally 6,000.</p>
+    <h3>Your turn</h3>
+    <ol>
+      <li>Draw a card. It sets the goal for your turn.</li>
+      <li>Roll, then tap the dice you want to set aside. Tap them again to put them back. You need at least one that scores.</li>
+      <li>Bank your points, or roll the dice that are left. If nothing scores, the points from this turn are gone.</li>
+    </ol>
+    <p>Setting aside all six dice is a <strong>Kaikki</strong>, Finnish for “all”. You can then bank, or draw another card and risk what you have.</p>
+    <p>If you play with your own dice, tap the numbers you set aside. For 2, 3, 4 and 6, one tap logs three of them.</p>
+    <h3>What scores</h3>
+    <table>
+      <tr><th scope="row">A single 1</th><td>100</td></tr>
+      <tr><th scope="row">A single 5</th><td>50</td></tr>
+      <tr><th scope="row">Three 1s in one roll</th><td>1,000</td></tr>
+      <tr><th scope="row">Three 2s, 3s, 4s, 5s or 6s in one roll</th><td>200, 300, 400, 500 or 600</td></tr>
+    </table>
+    <h3>The 56 cards</h3>
+    <table id="card-list"></table>
+    <h3>About this site</h3>
+    <p>A free hobby project for family and friends. Names and scores are saved only in this browser. There are no cookies, ads or tracking. The site is hosted on GitHub Pages, which logs visitors’ IP addresses for security.</p>
+    <h3>Legal notice</h3>
+    <p>Media owner and publisher: Fabio Francisco Oberweger, Vienna, Austria. A private, non-commercial website offering a free dice game.</p>
+    <form method="dialog"><button class="btn primary">Close</button></form>
+  </dialog>
+
+  <dialog id="confirm-new" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Leave this game?</h2>
+    <p>The current scores will be lost.</p>
+    <form method="dialog" class="row">
+      <button class="btn" value="stay">Keep playing</button>
+      <button class="btn primary" value="leave">Leave game</button>
+    </form>
+  </dialog>
+
+  <script src="game.js"></script>
+  <script src="art.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
