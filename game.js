@@ -51,7 +51,7 @@
   function newGame(names, { target = DEFAULT_TARGET, own = false, cards = true } = {}, rng = randomInt) {
     if (names.length < 2 || names.length > MAX_PLAYERS) throw new Error('Kaikki needs 2 to 10 players');
     const s = {
-      version: 4,
+      version: 5,
       target,
       own,
       cards: cards || !own,
@@ -163,35 +163,40 @@
     else s.phase = s.own ? 'enter' : 'roll';
   }
 
-  // Own dice: the players type dice points, the app adds what the card is worth.
-  // Without a card on this device (card is null) they add the card's bonus themselves.
-  const countsDice = (s) => !s.card || ['berries', 'echo', 'lights'].includes(s.card.type);
-  const canCollect = (s, points) => s.phase === 'enter' && countsDice(s) && points > 0 && points % 50 === 0;
-
-  function collect(s, points) {
-    if (canCollect(s, points)) s.dicePoints += points;
+  // Every score that exactly n dice can make, from single 1s and 5s and triplets
+  const SCORES = [new Set([0])];
+  for (let n = 1; n <= DICE; n++) {
+    SCORES[n] = new Set();
+    for (const p of SCORES[n - 1]) SCORES[n].add(p + 50).add(p + 100);
+    if (n >= 3) for (const p of SCORES[n - 3]) for (const t of [200, 300, 400, 500, 600, 1000]) SCORES[n].add(p + t);
   }
+  const canStopWith = (points) => SCORES.slice(1, DICE).some((set) => set.has(points)); // one to five dice
+  const canClearWith = (points) => SCORES[DICE].has(points); // all six
 
-  // Six dice always score something, so Berries and Echo need dice points first
+  // Own dice: the players type one dice total per card, the app adds what the card is worth.
+  // Without a card on this device (card is null) they type one total for the whole turn.
+  const countsDice = (s) => !s.card || ['berries', 'echo', 'lights'].includes(s.card.type);
+
   function canKaikki(s, points = 0) {
     if (s.phase !== 'enter' || !s.card || s.card.type === 'lights') return false;
-    return !countsDice(s) || s.dicePoints + points > 0;
+    return countsDice(s) ? canClearWith(points) : points === 0;
   }
   function kaikki(s, points = 0) {
     if (!canKaikki(s, points)) return;
-    collect(s, points);
+    s.dicePoints = points;
     completeCard(s);
   }
 
-  // Northern Lights always ends with what the player has, even if that is nothing
   function canBankOwn(s, points = 0) {
-    if (s.phase === 'cleared') return true;
-    if (s.phase !== 'enter' || !countsDice(s)) return false;
-    return Boolean(s.card && s.card.type === 'lights') || turnPoints(s) + points > 0;
+    if (s.phase === 'cleared') return points === 0;
+    if (s.phase !== 'enter' || !countsDice(s) || points < 0 || points % 50) return false;
+    if (!s.card) return points > 0;
+    if (s.card.type === 'lights') return true; // any number of rolls, and nothing is ever lost
+    return canStopWith(points);
   }
   function bankOwn(s, points = 0) {
     if (!canBankOwn(s, points)) return;
-    collect(s, points);
+    s.dicePoints = points;
     end(s, s.card && s.card.type === 'lights' ? 'lights' : 'banked', turnPoints(s), 0);
   }
 
@@ -346,6 +351,6 @@
 
   return {
     randomInt, detachCards, DEFAULT_TARGET, DICE, MAX_PLAYERS, CARDS, newDeck, newGame, scoreDice, dieScores, canToggle, toggle,
-    canCollect, collect, canKaikki, kaikki, canBankOwn, bankOwn, canFail, fail, canWin, cycleTides, winWithMidsummer, completesSix, turnPoints, leaders, draw, canRoll, roll, clearSix, canBank, bank, next,
+    canStopWith, canClearWith, canKaikki, kaikki, canBankOwn, bankOwn, canFail, fail, canWin, cycleTides, winWithMidsummer, completesSix, turnPoints, leaders, draw, canRoll, roll, clearSix, canBank, bank, next,
   };
 });

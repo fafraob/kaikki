@@ -23,18 +23,19 @@ const Art = (() => {
   const art = {
     berries: (card) => berries(card.value),
     echo: () => {
-      const bird = `<path d="M44 128C44 88 74 66 106 72C118 52 146 58 146 80L158 88L145 94C142 138 104 156 74 146L30 160Z"/>`;
-      return svg('#d5e1df',
-        `<g fill="${C.spruce}">${bird}<path d="M74 118C84 98 104 98 116 104C112 126 92 132 74 118Z" fill="#d5e1df"/><circle cx="130" cy="79" r="4" fill="#d5e1df"/></g>` +
-        `<g transform="translate(320 0) scale(-1 1)" fill="${C.sun}">${bird}<path d="M74 118C84 98 104 98 116 104C112 126 92 132 74 118Z" fill="#d5e1df"/><circle cx="130" cy="79" r="4" fill="${C.ink}"/></g>` +
-        `<path d="M-2000 172H2400" stroke="${C.ink}" stroke-width="5"/>`);
+      const bird = (body, wing, eye) => `<path d="M44 128C44 88 74 66 106 72C118 52 146 58 146 80L158 88L145 94C142 138 104 156 74 146L30 160Z" fill="${body}"/><path d="M74 118C84 98 104 98 116 104C112 126 92 132 74 118Z" fill="${wing}"/><circle cx="130" cy="79" r="4" fill="${eye}"/>`;
+      return svg('#cdbde2',
+        [0, 1, 2, 3].map((i) => `<circle class="ring" cx="160" cy="88" r="110" fill="none" stroke="${C.snow}" stroke-width="7" opacity=".55" style="--i:${i}"/>`).join('') +
+        `<g class="bird">${bird(C.spruce, '#7fb0b5', C.snow)}</g>` +
+        `<g transform="translate(320 0) scale(-1 1)"><g class="bird late">${bird(C.sun, '#fbe3a1', C.ink)}</g></g>` +
+        `<path d="M-2000 172H2400" stroke="#4a3766" stroke-width="6"/>`);
     },
-    snow: () => svg('#b9cdd3',
-      [[40, 40], [92, 74], [250, 36], [284, 92], [206, 62], [138, 28], [30, 116], [-40, 70], [360, 60]]
-        .map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="${C.snow}"/>`).join('') +
-      tree(62, 190, 92, C.spruce) + tree(268, 190, 72, C.spruce) +
-      `<rect x="112" y="112" width="96" height="88" fill="${C.berry}"/><rect x="146" y="134" width="28" height="28" fill="${C.sun}"/><path d="M160 134V162M146 148H174" stroke="${C.snow}" stroke-width="4"/>` +
-      `<path d="M96 118L160 66L224 118Z" fill="${C.snow}"/>` +
+    snow: () => svg('#8db4c4',
+      Array.from({ length: 46 }, (_, i) =>
+        `<circle class="flake" cx="${((i * 137) % 1000) - 340}" cy="${((i * 71) % 190) - 10}" r="${3 + (i % 4) * 1.5}" fill="${C.snow}" style="--i:${i};--d:${5 + (i % 5)}s"/>`).join('') +
+      tree(62, 190, 100, C.spruce) + tree(268, 190, 78, C.spruce) + tree(20, 192, 60, '#3a6c76') + tree(304, 192, 52, '#3a6c76') +
+      `<rect x="112" y="112" width="96" height="88" fill="${C.berry}"/><rect class="window" x="144" y="132" width="32" height="32" fill="#ffd76a"/><path d="M160 132V164M144 148H176" stroke="${C.snow}" stroke-width="4"/>` +
+      `<path d="M92 120L160 62L228 120Z" fill="${C.snow}"/>` +
       hill('M-2000 184H-400Q-40 160 80 182T320 176T720 180H2400V700H-2000Z', C.snow)),
     lights: () => svg('#0b1f2b',
       [[20, 24], [70, 58], [118, 16], [204, 34], [262, 14], [300, 70], [40, 104], [282, 118], [-60, 40], [-120, 90], [390, 36], [450, 100], [150, 60]]
@@ -49,13 +50,14 @@ const Art = (() => {
       `<g class="boat"><path d="M118 122H202L186 148H134Z" fill="${C.berry}"/><path d="M158 60V118H116Z" fill="${C.snow}"/><path d="M165 74V118H196Z" fill="${C.sun}"/></g>` +
       [[146, '#7fc4cf', 'a'], [174, '#3d93a5', 'b'], [206, '#1f6476', 'c']].map(([y, f, c]) =>
         `<path class="wave ${c}" d="M-1640 ${y}${'q30 -44 60 0t60 0'.repeat(32)}V700H-1640Z" fill="${f}"/>`).join('')),
-    trail: () => svg('#ecdfbd',
-      `<circle cx="262" cy="54" r="22" fill="${C.berry}"/>` +
+    trail: () => svg('#f3d9a4',
+      `<circle class="goal-sun" cx="268" cy="44" r="30" fill="${C.berry}"/>` +
+      hill('M-2000 190H-400Q-100 120 60 170T400 130T760 170H2400V700H-2000Z', '#a8c48f') +
       [1, 2, 3, 4, 5, 6].map((n, i) => {
         const x = 34 + i * 43, top = 184 - i * 22;
         const dots = Array.from({ length: n }, (_, k) =>
-          `<circle cx="${x + (n < 4 ? 19 : 12 + (k % 2) * 14)}" cy="${top + 13 + (n < 4 ? k : Math.floor(k / 2)) * 13}" r="4" fill="${C.snow}"/>`).join('');
-        return `<rect x="${x}" y="${top}" width="38" height="700" rx="5" fill="${i % 2 ? C.leaf : C.spruce}"/>${dots}`;
+          `<circle cx="${x + (n < 4 ? 19 : 12 + (k % 2) * 14)}" cy="${top + 13 + (n < 4 ? k : Math.floor(k / 2)) * 13}" r="4.500" fill="${C.snow}"/>`).join('');
+        return `<g class="step" style="--i:${i}"><rect x="${x}" y="${top}" width="38" height="700" rx="6" fill="${i % 2 ? '#4d8a68' : C.spruce}"/>${dots}</g>`;
       }).join('')),
     midsummer: () => svg('#f4c33f',
       [[24, 40], [58, 196], [292, 34], [300, 190], [-40, 120], [360, 112], [-110, 40], [430, 200], [-130, 200], [440, 40]].map(([x, y], i) =>

@@ -127,7 +127,7 @@ a.link { display: inline-flex; align-items: center; }
 .turn b span { color: var(--berry); }
 .sheet p { min-height: 1.45em; color: var(--soft); }
 .writer .stage { min-height: 170px; }
-.btn.kaikki { min-height: 44px; padding: 6px 18px; border-color: var(--ink); background: var(--sun); color: var(--ink); }
+.btn.kaikki { border-color: var(--ink); background: var(--sun); color: var(--ink); }
 .btn.kaikki:disabled { border-color: var(--line); background: none; color: #63757b; }
 .stamp { position: absolute; right: 14px; top: 14px; padding: 8px 18px; border-radius: 12px; background: var(--sun); color: var(--ink); border: 3px solid var(--ink); font-size: 1.5rem; line-height: 1.2; transform: rotate(3deg); }
 
@@ -140,6 +140,13 @@ a.link { display: inline-flex; align-items: center; }
 .tide { background: #1f6476; color: #f2fafa; } .tide .text strong { color: #ffd76a; }
 .midsummer { background: #b93a45; color: #fff; } .midsummer .text strong { color: #ffdf74; }
 
+.echo { background: #4a3766; color: #fff; } .echo .text strong { color: #ffd76a; }
+.snow { background: #f7f8f5; } .snow .text { padding-top: 4px; }
+.trail { background: #2f5f49; color: #fff; } .trail .text strong { color: #ffd76a; }
+
+[data-card=echo] { --ground: #e2d8ef; --soft: #514563; --line: #b9a9cf; }
+[data-card=snow] { --ground: #bcd3dc; --soft: #38525d; --line: #93b0bb; }
+[data-card=trail] { --ground: #d3e0bd; --soft: #44543a; --line: #a9bd8d; }
 [data-card=lights] { --ground: #0f3140; --theme: #6ff0b4; }
 [data-card=tide] { --ground: #16495a; --theme: #ffd76a; }
 [data-card=midsummer] { --ground: #f7d774; --soft: #3c4a45; --line: #cdae4e; }
@@ -152,6 +159,7 @@ a.link { display: inline-flex; align-items: center; }
 :is([data-card=lights], [data-card=tide]) .play .btn { border-color: #eef7f2; color: #eef7f2; }
 :is([data-card=lights], [data-card=tide]) .play .btn.primary, :is([data-card=lights], [data-card=tide]) .deck .btn.primary { background: var(--theme); border-color: var(--theme); color: #0b1f2b; }
 :is([data-card=lights], [data-card=tide]) .deck .btn:not(.primary) { border-color: #eef7f2; color: #eef7f2; }
+:is([data-card=lights], [data-card=tide]) .play .btn.kaikki:not(:disabled) { background: var(--theme); border-color: var(--theme); color: #0b1f2b; }
 :is([data-card=lights], [data-card=tide]) :is(.play, .deck) .btn:disabled { border-color: var(--line); background: none; color: #a9bfc4; }
 :is([data-card=lights], [data-card=tide]) .scores li:not(.now) .bar i { background: #c3d6d9; }
 :is([data-card=lights], [data-card=tide]) .die.kept { border-color: #a9bfc4; }
@@ -183,6 +191,19 @@ a.link { display: inline-flex; align-items: center; }
   .wave.b { animation-duration: 8s; animation-direction: reverse; } .wave.c { animation-duration: 5s; }
   .boat { transform-origin: 160px 150px; animation: rock 4s var(--t) ease-in-out infinite; }
   .petals { animation: spin 40s var(--t) linear infinite; }
+  .ring { transform-origin: 160px 88px; animation: ripple 3.2s calc(var(--t) - var(--i) * 800ms) linear infinite; }
+  .bird { transform-origin: 90px 160px; animation: sing 1.6s var(--t) ease-in-out infinite; }
+  .bird.late { animation-delay: calc(var(--t) - 800ms); }
+  .flake { animation: fall var(--d) calc(var(--t) - var(--i) * 730ms) linear infinite; }
+  .window { animation: glow 4s var(--t) ease-in-out infinite; }
+  .step { animation: climb 2.8s calc(var(--t) + var(--i) * 180ms - 2.8s) ease-in-out infinite; }
+  .goal-sun { transform-origin: 268px 44px; animation: beat 2.8s calc(var(--t) - 1.3s) ease-in-out infinite; }
+  @keyframes ripple { from { transform: scale(.2); opacity: .9; } to { transform: scale(1.9); opacity: 0; } }
+  @keyframes sing { 0%, 45%, 100% { transform: none; } 20% { transform: rotate(-6deg) translateY(-4px); } }
+  @keyframes fall { from { transform: translate(-14px, -300px); } 50% { transform: translate(14px, -30px); } to { transform: translate(-14px, 240px); } }
+  @keyframes glow { 50% { fill: #ffb84d; } }
+  @keyframes climb { 0%, 30%, 100% { transform: none; } 15% { transform: translateY(-14px); } }
+  @keyframes beat { 0%, 30%, 100% { transform: none; } 15% { transform: scale(1.2); } }
   @keyframes arrive { from { transform: scale(.6) rotate(-6deg); opacity: 0; } }
   @keyframes drift { to { transform: translateX(200px); } }
   @keyframes twinkle { 50% { opacity: .25; } }
@@ -242,7 +263,6 @@ a.link { display: inline-flex; align-items: center; }
   .special .text strong { font-size: 1.8rem; } .special .text h2 { font-size: 1.05rem; }
   .special .text { padding: 6px 16px 10px; }
   .stamp { font-size: 1.1rem; padding: 4px 12px; right: 8px; top: 8px; }
-  .btn.kaikki { min-height: 38px; padding-block: 2px; }
   .linked .art { min-height: 60px; }
   .stage { min-height: 200px; }
   .art { min-height: 80px; }
@@ -282,7 +302,8 @@ dialog { margin: auto; width: min(560px, calc(100vw - 32px)); max-height: calc(1
 dialog::backdrop { background: rgb(23 52 61 / .6); }
 dialog h2 { font-size: 1.5rem; } dialog h3 { margin-top: 24px; font-size: 1.125rem; }
 dialog p, dialog ol, dialog table { margin-top: 8px; }
-dialog ol { padding-left: 1.3em; }
+dialog ul { margin-top: 8px; }
+dialog :is(ol, ul) { padding-left: 1.3em; }
 dialog form { margin-top: 24px; }
 #link-qr { width: min(240px, 60vw); margin: 16px auto 0; } #link-qr svg { width: 100%; height: auto; border-radius: 12px; }
 #link-code { text-align: center; font-size: 2rem; font-weight: 600; letter-spacing: .12em; }

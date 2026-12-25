@@ -17,10 +17,10 @@ test('500 random games with real dice all finish and survive saving', () => {
         assert.equal(s.phase, 'enter');
         const luck = Math.random();
         const before = K.turnPoints(s);
-        if (luck < 0.3) K.collect(s, 50 * Math.floor(Math.random() * 20));
-        else if (luck < 0.5) K.fail(s);
+        if (luck < 0.4) K.fail(s);
         else if (luck < 0.75) {
-          K.kaikki(s);
+          const dice = s.card && ['berries', 'echo'].includes(s.card.type);
+          K.kaikki(s, dice ? 50 * Math.floor(Math.random() * 45) : 0);
           if (s.phase === 'cleared') assert.ok(K.turnPoints(s) > before);
         } else if (luck < 0.8) K.cycleTides(s);
         else if (luck < 0.82) K.winWithMidsummer(s);

@@ -169,28 +169,53 @@ test('six of a kind moves back three at a time', () => {
 
 const OWN = { own: true };
 
-test('own dice: points are banked together, impossible totals ignored', () => {
+test('own dice: possible dice totals', () => {
+  assert.deepEqual([50, 750, 1200].map(K.canStopWith), [true, true, true]);
+  assert.deepEqual([0, 30, 1250, 2000].map(K.canStopWith), [false, false, false, false]);
+  assert.deepEqual([300, 750, 1150, 2000].map(K.canClearWith), [true, true, true, true]);
+  assert.deepEqual([0, 50, 250, 1350, 1700, 2050].map(K.canClearWith), [false, false, false, false, false, false]);
+});
+
+test('own dice: every total the screen dice can make is accepted', () => {
+  for (let g = 0; g < 20000; g++) {
+    const s = setup('berries', 200);
+    while (s.phase === 'roll' || s.phase === 'select') {
+      K.roll(s);
+      if (s.phase !== 'select') break;
+      const pickable = s.roll.map((_, i) => i).filter((i) => K.dieScores(s, i));
+      for (const i of pickable) if (!s.selected.includes(i) && (!s.selected.length || Math.random() < 0.6)) K.toggle(s, i);
+      const points = K.turnPoints(s);
+      if (K.completesSix(s)) { assert.ok(K.canClearWith(points), `clear ${points}`); break; }
+      assert.ok(K.canStopWith(points), `stop ${points}`);
+    }
+  }
+});
+
+test('own dice: stopping early gives no bonus', () => {
   const s = setup('berries', 300, undefined, OWN);
-  K.collect(s, 350); K.collect(s, 30); K.collect(s, 150);
-  assert.deepEqual([K.turnPoints(s), s.players[0].score], [500, 0]);
-  K.bankOwn(s, 100);
-  assert.equal(s.players[0].score, 600); // stopped early: no bonus
+  K.bankOwn(s, 330);
+  assert.equal(s.phase, 'enter');
+  K.bankOwn(s, 600);
+  assert.equal(s.players[0].score, 600);
   K.next(s);
   assert.deepEqual([s.current, s.last.gained, s.dicePoints], [1, 600, 0]);
 });
 
 test('own dice: a Kaikki adds what the card is worth', () => {
   const s = setup('berries', 400, undefined, OWN);
-  assert.equal(K.canKaikki(s), false); // dice points first
-  K.collect(s, 350); K.kaikki(s, 400);
+  K.kaikki(s); K.kaikki(s, 100); K.kaikki(s, 5000);
+  assert.equal(s.phase, 'enter'); // none of these is possible with six dice
+  K.kaikki(s, 750);
   assert.deepEqual([s.phase, K.turnPoints(s)], ['cleared', 1150]);
   assert.deepEqual(s.kaikki, { type: 'berries', value: 400, from: 750, to: 1150 });
-  nextCard(s, 'echo'); K.kaikki(s, 500);
+  nextCard(s, 'echo');
+  assert.equal(K.canBankOwn(s), false); // a new card has to be played
+  K.kaikki(s, 500);
   assert.equal(K.turnPoints(s), 3300);
-  nextCard(s, 'trail'); K.collect(s, 500); K.kaikki(s);
-  assert.equal(K.turnPoints(s), 5300); // dice points do not count on Trail
-  nextCard(s, 'berries', 200); K.collect(s, 100); K.fail(s);
-  assert.deepEqual([s.players[0].score, s.result.lost], [0, 5400]);
+  nextCard(s, 'trail'); K.kaikki(s);
+  assert.equal(K.turnPoints(s), 5300);
+  nextCard(s, 'berries', 200); K.fail(s);
+  assert.deepEqual([s.players[0].score, s.result.lost], [0, 5300]);
 });
 
 test('own dice: tide needs a Kaikki and hits the leader on banking', () => {
@@ -209,7 +234,7 @@ test('own dice: northern lights cannot lose points, snow can', () => {
   let s = setup('berries', 200, undefined, OWN);
   K.kaikki(s, 300); nextCard(s, 'lights');
   assert.equal(K.canFail(s), false);
-  K.collect(s, 250); K.bankOwn(s);
+  K.bankOwn(s, 250);
   assert.deepEqual([s.players[0].score, s.result.type], [750, 'lights']);
   s = setup('berries', 200, undefined, OWN);
   K.kaikki(s, 300); nextCard(s, 'snow');

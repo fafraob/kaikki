@@ -1,11 +1,71 @@
 # Kaikki
 
-A push-your-luck dice and card game for 2 to 10 players on one shared device.
+A push-your-luck dice and card game for 2 to 10 players. *Kaikki* is Finnish for "all", and that is the goal: set aside all six dice.
+
+**[Play it in your browser](https://fafraob.github.io/kaikki/)**, free, with no account.
+
+<p>
+  <img src="docs/on-screen.png" width="24%" alt="Echo card with rolled dice and the choice to bank 250 or roll on">
+  <img src="docs/kaikki.png" width="24%" alt="Berries card after a Kaikki: 400 plus 400 makes 800">
+  <img src="docs/northern-lights.png" width="24%" alt="Northern Lights card on a dark screen: keep it all">
+  <img src="docs/tide.png" width="24%" alt="Tide card with a boat on the waves: plus or minus 1,000">
+</p>
+
+## An example turn
+
+Anna's turn starts with a card: **Berries +400**. If she sets aside all six dice, she gets 400 extra points.
+
+| Anna rolls | She sets aside | Her dice so far |
+|---|---|---|
+| 2 2 2 3 5 6 | the three 2s (200) and the 5 (50) | 250 |
+| 1 4 | the 1 (100) | 350 |
+| 5 | the 5 (50) | 400 |
+
+All six dice are set aside: **Kaikki!** Her 400 points plus the bonus make **800**.
+
+She could bank them now. But she risks a new card and draws **Echo ×2**, which doubles the whole turn if she gets another Kaikki.
+
+| Anna rolls | She sets aside | Her dice so far |
+|---|---|---|
+| 1 1 1 3 4 6 | the three 1s (1,000) | 1,000 |
+| 2 3 5 | the 5 (50) | 1,050 |
+| 1 5 | both (150) | 1,200 |
+
+**Kaikki again!** 800 + 1,200 = 2,000, doubled to **4,000**. This time she banks.
+
+Had her last roll been 3 and 4, nothing would have scored and all of it would have been gone. That is the whole game: *one more roll, or stop now?*
+
+## The short rules
+
+- A single 1 scores 100 and a single 5 scores 50. Three of a kind in one roll score 100 times the number, and three 1s score 1,000.
+- After each roll, set aside at least one scoring die. Then bank your points or roll the rest.
+- If nothing scores, you lose the points of this turn.
+- The first player to reach 6,000 wins. You can choose a different target.
+
+| Card | In the deck | What it does |
+|---|---|---|
+| Berries | 25 | A Kaikki adds 200 to 600 points |
+| Snowed In | 10 | Your turn is over and its points are lost |
+| Echo | 5 | A Kaikki doubles the turn |
+| Northern Lights | 5 | Roll until nothing scores, and keep every point |
+| Tide | 5 | A Kaikki gives you 1,000 and takes 1,000 from the leader |
+| Trail | 5 | Collect 1 to 6 for 2,000 points |
+| Midsummer | 1 | Two Kaikkis in a row win the game |
+
+## Ways to play
+
+- **On-screen dice:** pass one phone, tablet or laptop around.
+- **Your own dice:** roll at the table and type in the points. The app adds the bonuses.
+- **Your own dice and two devices:** one shows the cards and scores, the other is for the score keeper.
+
+## For developers
+
 Plain HTML, CSS and JavaScript, with no build step.
 
 - Play locally: open `index.html` in a browser.
 - Try it with other devices on your Wi-Fi: `python3 -m http.server 8000`, then open `http://<this computer's address>:8000`.
 - Run the rule tests: `node --test`
+- When files change, raise `?v=` in `index.html` and `VERSION` in `app.js`, so browsers don't mix old and new files.
 
 | File | Contents |
 |---|---|

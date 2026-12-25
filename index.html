@@ -7,7 +7,7 @@
   <meta name="description" content="A free dice and card game for 2 to 10 players on one shared device.">
   <meta name="theme-color" content="#e6ebe9">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <div id="app"><noscript>Kaikki needs JavaScript to run.</noscript></div>
@@ -25,8 +25,13 @@
     <p>Setting aside all six dice is a <strong>Kaikki</strong>, Finnish for “all”. You can then bank, or draw another card and risk what you have.</p>
     <p>After you bank, the next player’s card comes up by itself. “Undo” takes back the last step, even after the turn has moved on. It can’t take back an on-screen roll.</p>
     <h3>With your own dice</h3>
-    <p>Roll at the table and type in the points, either after each roll with “Add” or all at once. The points count only once you tap “Bank”. “No points” loses everything from this turn.</p>
-    <p>When all six dice are set aside, type in the last points and tap “Kaikki!”. The card’s bonus is added for you. Then bank, or risk a new card.</p>
+    <p>Play each card at the table, then type in what your dice scored on it, without the bonus.</p>
+    <ul>
+      <li><strong>Kaikki!</strong> All six dice are set aside. The card’s bonus is added for you. Then bank, or risk a new card.</li>
+      <li><strong>Bank</strong> You stopped earlier. You keep the points, without the bonus.</li>
+      <li><strong>No points</strong> Nothing scored. Everything from this turn is lost.</li>
+    </ul>
+    <p>Totals that the dice can’t make are not accepted. On Tide, Trail and Midsummer you type nothing, because only the Kaikki counts.</p>
     <p>You can show the cards and scores on a second device. Choose “Second device” when you start, then scan the code with it. If the connection drops, the card shows on the score keeper’s device until it is back.</p>
     <p>Without a connection, the second device can still be a simple card deck. Then add the card’s bonus yourselves, and tap “+/− Tide” for each Tide card completed, so that the leader loses 1,000.</p>
     <h3>What scores</h3>
@@ -81,9 +86,9 @@
     </form>
   </dialog>
 
-  <script src="game.js"></script>
-  <script src="art.js"></script>
-  <script src="link.js"></script>
-  <script src="app.js"></script>
+  <script src="game.js?v=5"></script>
+  <script src="art.js?v=5"></script>
+  <script src="link.js?v=5"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

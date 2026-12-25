@@ -7,6 +7,7 @@
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
+  const VERSION = 5; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
   const STAY = ['snow', 'bust', 'lights']; // results that stay on screen until someone taps Next; with own dice only snow does
 
@@ -48,14 +49,19 @@
 
   // Games saved by an earlier version
   function upgrade(s) {
-    if (s.version === 4) return s;
+    if (s.version === 5) return s;
+    if (s.version === 4) {
+      s.version = 5;
+      if (s.own) { s.carried += s.dicePoints; s.dicePoints = 0; } // points were collected bit by bit
+      return s;
+    }
     if (s.version === 3) {
-      s.version = 4;
-      if (s.own) s.dicePoints = s.run || 0;
+      s.version = 5;
+      if (s.own) s.carried += s.run || 0;
       if (s.own && s.card && s.card.type === 'tide' && s.phase === 'enter') s.tides--; // now counted when completed
       return s;
     }
-    s.version = 4;
+    s.version = 5;
     s.cards = true;
     if (s.phase === 'draw') K.draw(s);
     else if (s.own && (s.phase === 'select' || s.phase === 'cleared')) {
@@ -67,6 +73,7 @@
   const STATUS = {
     connecting: 'Connecting…', waiting: 'Waiting for the deck', missing: 'Looking for the score keeper…',
     offline: 'No connection. Trying again…', on: 'Connected',
+    version: 'Different versions. Reload this page on both devices.',
   };
   // The score keeper's game is linked to a deck screen, and that screen is there right now
   const linked = () => Boolean(game && game.remote && linkStatus === 'on');
@@ -112,7 +119,10 @@
   }
 
   // Points of the running turn: collected, but not banked yet
-  const typed = () => (K.canCollect(game, Number(entry)) ? Number(entry) : 0);
+  const typed = () => {
+    const points = Number(entry);
+    return K.canBankOwn(game, points) || K.canKaikki(game, points) ? points : 0;
+  };
   function pending() {
     if (game.phase === 'ended' || game.phase === 'over') return 0;
     return K.turnPoints(game) + (game.own ? typed() : 0);
@@ -126,7 +136,7 @@
       </li>`).join('')}</ol>`;
   }
 
-  const SPECIAL = ['lights', 'tide', 'midsummer'];
+  const SPECIAL = Object.keys(K.CARDS).filter((type) => type !== 'berries');
   function cardView(card, stamp) {
     const t = CARD_TEXT[card.type];
     const special = SPECIAL.includes(card.type) ? `special ${card.type}` : '';
@@ -149,7 +159,7 @@
     if (s.phase === 'cleared') return `Kaikki! ${bonusText(s.card)}`;
     return s.card && s.card.type === 'midsummer' && s.cleared === 1 ? 'Kaikki! 1 of 2' : '';
   }
-  const needsKeys = () => game.phase !== 'cleared' && (!game.card || ['berries', 'echo', 'lights', 'snow'].includes(game.card.type));
+  const needsKeys = () => game.phase !== 'cleared' && (!game.card || ['berries', 'echo', 'lights'].includes(game.card.type));
 
   // One line on how a turn ended
   function outcome(r, who) {
@@ -182,8 +192,15 @@
         if (card === 'tide' || card === 'trail') return `${who}, get a Kaikki or lose it all.`;
         if (card === 'lights') return `${who}, roll until nothing scores, then bank it all.`;
         if (lead.length) return `${lead.join(' and ')} will lose ${fmt(s.tides * 1000)}.`;
-        if (card && pending()) return 'All six set aside? Tap Kaikki!';
-        return pending() ? 'Add more points, or bank.' : `${who}, roll and type in your points.`;
+        if (!card) return `${who}, type in the points of your turn.`;
+        const points = Number(entry);
+        if (!points) return `${who}, type in what your dice score on this card.`;
+        if (K.canKaikki(s, points)) {
+          const held = K.turnPoints(s) + points;
+          const total = card === 'echo' ? held * 2 : held + s.card.value;
+          return `With a Kaikki: ${fmt(total)}.${K.canStopWith(points) ? '' : ' Only six dice can score that.'}`;
+        }
+        return K.canStopWith(points) ? (points < 300 ? 'Too low for a Kaikki, which scores at least 300.' : 'Six dice can’t score exactly that.') : 'Your dice can’t score that on one card.';
       }
       case 'roll':
         if (s.cleared) return s.card.type === 'midsummer' ? 'Kaikki! Once more to win the game.' : 'Kaikki! Roll all six again.';
@@ -228,8 +245,7 @@
     const s = game;
     const tides = ['+/− Tide', '+/− Tide ✓', '+/− Tide ✓✓'][s.tides] || '';
     return `<div class="tools">${s.cards
-      ? (['berries', 'echo'].includes(s.card.type) && s.phase === 'enter'
-        ? `<button class="btn kaikki" data-act="kaikki" data-key="kaikki" ${K.canKaikki(s, typed()) && (!entry || typed()) ? '' : 'disabled'}>Kaikki! ${bonusText(s.card)}</button>` : '')
+      ? ''
       : `<button class="link" data-act="tide" data-key="tide" aria-label="Tides completed this turn: ${s.tides}">${tides}</button>
          <button class="link" data-act="win" data-key="win">Midsummer win</button>`}${undoButton()}</div>`;
   }
@@ -260,8 +276,7 @@
     return `<div class="tray" role="group" aria-label="Set aside"><div class="tray-top"><span>Set aside</span>${undoButton()}</div><div class="dice">${slots.join('')}</div></div>`;
   }
 
-  // A half-typed number such as 35 must not be dropped silently
-  const canBankNow = () => (!entry || typed()) && K.canBankOwn(game, typed());
+  const canBankNow = () => K.canBankOwn(game, Number(entry));
 
   function actionsView() {
     const s = game;
@@ -270,13 +285,13 @@
     const pts = fmt(K.turnPoints(s));
     if (s.phase === 'enter') {
       const card = s.card && s.card.type;
-      const bank = btn('enter', pending() ? `Bank ${fmt(pending())}` : card === 'lights' ? 'No points' : 'Bank', true, !canBankNow());
-      const add = btn('add', typed() ? `Add ${fmt(typed())}` : 'Add', false, !typed());
-      if (card === 'lights') return add + bank;
+      const bank = btn('enter', canBankNow() && pending() ? `Bank ${fmt(pending())}` : card === 'lights' && !entry ? 'No points' : 'Bank', true, !canBankNow());
+      if (card === 'lights') return bank;
       const none = btn('none', 'No points');
-      if (card === 'midsummer') return none + btn('kaikki', s.cleared ? 'Second Kaikki: win!' : 'First Kaikki', true);
-      if (card === 'tide' || card === 'trail') return none + btn('kaikki', `Kaikki! ${bonusText(s.card)}`, true);
-      return none + add + bank;
+      if (!card) return none + bank;
+      const label = card !== 'midsummer' ? `Kaikki! ${bonusText(s.card)}` : s.cleared ? 'Second Kaikki: win!' : 'First Kaikki';
+      const kaikki = `<button class="btn kaikki" data-act="kaikki" data-key="kaikki" ${K.canKaikki(s, Number(entry)) ? '' : 'disabled'}>${label}</button>`;
+      return none + kaikki + (needsKeys() ? bank : '');
     }
     if (s.phase === 'roll') return btn('roll', 'Roll six dice', true);
     if (s.phase === 'cleared') return btn('draw', 'Risk a new card') + btn('bank', `Bank ${pts}`, true);
@@ -358,7 +373,7 @@
     if (!link || !game || !game.remote || isDeck()) return;
     const s = game, over = s.phase === 'over', who = s.players[s.current].name;
     const state = {
-      type: 'state', id: `${s.current}/${s.deck.length}`,
+      type: 'state', v: VERSION, id: `${s.current}/${s.deck.length}`,
       players: s.players, current: s.current, target: s.target, card: s.card,
       last: over ? '' : lastTurn(),
       text: over ? '' : s.phase === 'ended' ? message() : s.kaikki && s.phase === 'cleared' ? message()
@@ -408,7 +423,9 @@
       },
       onMessage: (m) => {
         const state = !host && m.type === 'state' && readState(m);
+        if (!host && m.type === 'state' && m.v !== VERSION) { remote = null; linkStatus = 'version'; render(); return; }
         if (!state) return;
+        linkStatus = 'on';
         if (!remote || remote.id !== state.id) animate = 'card';
         remote = state;
         render();
@@ -557,11 +574,10 @@
     key: (k) => { typeKey(k); },
     tide: () => K.cycleTides(game),
     win: () => K.winWithMidsummer(game),
-    enter: () => K.bankOwn(game, typed()),
+    enter: () => K.bankOwn(game, Number(entry)),
     none: () => K.fail(game),
     draw: () => { K.draw(game); animate = 'card'; },
-    kaikki: () => { K.kaikki(game, typed()); entry = ''; },
-    add: () => { K.collect(game, typed()); entry = ''; },
+    kaikki: () => { K.kaikki(game, Number(entry)); entry = ''; },
     roll: () => { K.roll(game); animate = 'roll'; },
     rollAll: () => { K.clearSix(game); K.roll(game); animate = 'roll'; },
     toggle: (i) => { K.toggle(game, Number(i)); K.clearSix(game); }, // the sixth die completes a Kaikki at once
@@ -575,7 +591,7 @@
   function makeMove(name, i) {
     const before = { game: JSON.parse(JSON.stringify(game)), entry };
     play[name](i);
-    const undoable = game.own ? ['draw', 'win', 'add', 'kaikki', 'enter', 'bank', 'none'].includes(name)
+    const undoable = game.own ? ['draw', 'win', 'kaikki', 'enter', 'bank', 'none'].includes(name)
       : name === 'bank' || (name === 'toggle' && game.phase !== 'select');
     if (undoable) history = [...history, before].slice(-30);
     else if (!game.own && ['roll', 'rollAll', 'draw'].includes(name)) history = [];
