@@ -7,6 +7,7 @@ function setup(type, value, scores = [0, 0, 0], options) {
   const s = K.newGame(['A', 'B', 'C'], options);
   s.players.forEach((p, i) => { p.score = scores[i]; });
   s.deck.push({ type, value });
+  s.phase = 'draw'; // replace the random opening card
   K.draw(s);
   return s;
 }
@@ -21,6 +22,10 @@ test('deck composition', () => {
   assert.equal(deck.length, 56);
   assert.deepEqual(n, { berries200: 5, berries300: 5, berries400: 5, berries500: 5, berries600: 5,
     echo: 5, snow: 10, lights: 5, tide: 5, trail: 5, midsummer: 1 });
+});
+
+test('a deck shuffles itself by default', () => {
+  assert.equal(K.newDeck().length, 56);
 });
 
 test('dice scoring', () => {
@@ -162,37 +167,85 @@ test('six of a kind moves back three at a time', () => {
   assert.equal(s.selected.length, 3);
 });
 
-test('own dice: log, put back, roll on, clear six', () => {
-  const s = setup('berries', 300, undefined, { own: true });
-  assert.equal(s.phase, 'select');
-  K.log(s, 1); K.log(s, 2);
-  assert.deepEqual(s.roll, [1, 2, 2, 2]);
-  assert.equal(K.turnPoints(s), 300);
-  assert.equal(K.canLog(s, 3), false);
-  pick(s, 2);
-  assert.deepEqual(s.roll, [1]);
-  K.roll(s);
-  assert.deepEqual([s.kept, s.roll, s.phase], [[1], [], 'select']);
-  K.log(s, 3); K.log(s, 5); K.log(s, 5);
-  K.clearSix(s); K.bank(s);
-  assert.equal(s.players[0].score, 800);
+const OWN = { own: true };
+
+test('own dice: one total per turn', () => {
+  const s = setup('berries', 300, undefined, OWN);
+  assert.equal(s.phase, 'enter');
+  K.bankRun(s, 330); // not a possible score
+  assert.equal(s.phase, 'enter');
+  K.bankRun(s, 850);
+  assert.equal(s.players[0].score, 850);
+  K.next(s);
+  assert.deepEqual([s.current, s.last.player, s.last.gained], [1, 0, 850]);
 });
 
-test('own dice: nothing scores', () => {
-  let s = setup('echo', undefined, undefined, { own: true });
-  K.log(s, 1); K.logNothing(s);
-  assert.equal(s.phase, 'select'); // not while dice are logged
-  K.roll(s); K.logNothing(s);
-  assert.equal(s.result.lost, 100);
-  s = setup('lights', undefined, undefined, { own: true });
-  K.log(s, 1); K.roll(s); K.logNothing(s);
-  assert.equal(s.players[0].score, 100);
+test('own dice: tide hits the leader only when points are entered', () => {
+  let s = setup('tide', undefined, [0, 3000, 0], OWN);
+  nextCard(s, 'berries', 200);
+  K.bankRun(s, 1700);
+  assert.deepEqual(s.players.map((p) => p.score), [1700, 2000, 0]);
+  s = setup('tide', undefined, [0, 3000, 0], OWN);
+  K.loseRun(s);
+  assert.deepEqual(s.players.map((p) => p.score), [0, 3000, 0]);
 });
 
-test('own dice: trail takes each number once', () => {
-  const s = setup('trail', undefined, undefined, { own: true });
-  K.log(s, 2); K.log(s, 2);
-  assert.deepEqual(s.roll, [2]);
-  K.roll(s);
-  assert.equal(K.canLog(s, 2), false);
+test('own dice: snowed in ends the turn, midsummer can only win or fail', () => {
+  let s = setup('berries', 200, undefined, OWN);
+  nextCard(s, 'snow');
+  assert.equal(s.phase, 'ended');
+  s = setup('midsummer', undefined, undefined, OWN);
+  K.bankRun(s, 500);
+  assert.equal(s.phase, 'enter');
+  assert.equal(K.canDrawMore(s), false);
+  K.winWithMidsummer(s);
+  assert.deepEqual([s.phase, s.winners], ['over', [0]]);
+});
+
+test('cards on another device: no card here, tide noted by the writer', () => {
+  const s = K.newGame(['A', 'B'], { own: true, cards: false });
+  assert.deepEqual([s.card, s.phase], [null, 'enter']);
+  s.players[1].score = 2500;
+  K.cycleTides(s); K.cycleTides(s);
+  K.bankRun(s, 2000);
+  assert.deepEqual(s.players.map((p) => p.score), [2000, 500]);
+  K.next(s);
+  assert.deepEqual([s.current, s.card, s.tides, s.phase], [1, null, 0, 'enter']);
+});
+
+test('every turn opens with its card drawn', () => {
+  const s = K.newGame(['A', 'B']);
+  assert.ok(s.card);
+  assert.equal(s.deck.length, 55);
+  s.phase = 'ended';
+  s.deck.push({ type: 'echo' });
+  K.next(s);
+  assert.deepEqual([s.current, s.card.type, s.phase, s.carried], [1, 'echo', 'roll', 0]);
+  s.phase = 'ended';
+  s.deck.push({ type: 'snow' });
+  K.next(s);
+  assert.deepEqual([s.current, s.phase, s.result.type], [0, 'ended', 'snow']);
+});
+
+test('giving up the connected deck keeps scores and player', () => {
+  const s = setup('tide', undefined, [500, 900, 0], OWN);
+  K.detachCards(s);
+  assert.deepEqual([s.cards, s.card, s.tides, s.phase, s.current], [false, null, 0, 'enter', 0]);
+  assert.deepEqual(s.players.map((p) => p.score), [500, 900, 0]);
+});
+
+test('own dice: collected points are banked together or lost together', () => {
+  let s = setup('berries', 300, undefined, OWN);
+  K.collect(s, 350); K.collect(s, 30); K.collect(s, 150);
+  assert.deepEqual([s.run, s.players[0].score], [500, 0]);
+  K.bankRun(s, 100);
+  assert.equal(s.players[0].score, 600);
+  K.next(s);
+  assert.equal(s.run, 0);
+  s = setup('berries', 300, undefined, OWN);
+  K.collect(s, 350); K.loseRun(s);
+  assert.deepEqual([s.players[0].score, s.result.lost], [0, 350]);
+  s = setup('berries', 300, undefined, OWN);
+  K.collect(s, 800); nextCard(s, 'snow');
+  assert.deepEqual([s.players[0].score, s.result.lost], [0, 800]);
 });

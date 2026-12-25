@@ -18,12 +18,17 @@
     <p>Be the first to reach the points you chose at the start, normally 6,000.</p>
     <h3>Your turn</h3>
     <ol>
-      <li>Draw a card. It sets the goal for your turn.</li>
+      <li>Your turn starts with a new card. It sets the goal.</li>
       <li>Roll, then tap the dice you want to set aside. Tap them again to put them back. You need at least one that scores.</li>
       <li>Bank your points, or roll the dice that are left. If nothing scores, the points from this turn are gone.</li>
     </ol>
     <p>Setting aside all six dice is a <strong>Kaikki</strong>, Finnish for “all”. You can then bank, or draw another card and risk what you have.</p>
-    <p>If you play with your own dice, tap the numbers you set aside. For 2, 3, 4 and 6, one tap logs three of them.</p>
+    <p>After you bank, the next player’s card comes up by itself. “Undo” takes back the last step, even after the turn has moved on. It can’t take back an on-screen roll.</p>
+    <h3>With your own dice</h3>
+    <p>Roll at the table and type in the points, either after each roll with “Add” or once at the end. Add the card’s bonus yourselves. For Echo, add this turn’s points again. The points count only once you tap “Bank”. “No points” loses everything from this turn.</p>
+    <p>After a Kaikki, tap “Kaikki! Next card” if you want to risk another one.</p>
+    <p>You can show the cards and scores on a second device. Choose “Second device” when you start, then scan the code with it. If the connection drops, the card shows on the score keeper’s device until it is back.</p>
+    <p>Without a connection, the second device can still be a simple card deck. Then tap “+/− Tide” for each Tide card completed, so that the leader loses 1,000.</p>
     <h3>What scores</h3>
     <table>
       <tr><th scope="row">A single 1</th><td>100</td></tr>
@@ -35,9 +40,36 @@
     <table id="card-list"></table>
     <h3>About this site</h3>
     <p>A free hobby project for family and friends. Names and scores are saved only in this browser. There are no cookies, ads or tracking. The site is hosted on GitHub Pages, which logs visitors’ IP addresses for security.</p>
+    <p>If you connect a second device, the free PeerJS service introduces the two devices to each other and sees their IP addresses and the connection code. Names and scores go from device to device, encrypted. If a direct path is blocked, PeerJS passes the encrypted data on.</p>
     <h3>Legal notice</h3>
     <p>Media owner and publisher: Fabio Francisco Oberweger, Vienna, Austria. A private, non-commercial website offering a free dice game.</p>
     <form method="dialog"><button class="btn primary">Close</button></form>
+  </dialog>
+
+  <dialog id="link" aria-labelledby="link-title">
+    <h2 id="link-title">Connect the card deck</h2>
+    <p>Scan this with the second device, or open Kaikki there, tap “Use as card deck” and enter the code.</p>
+    <p id="link-local" class="hint" hidden>This copy of Kaikki is open from this computer only. A second window here can join with the code. To use another device, open the page through this computer’s network address.</p>
+    <div id="link-qr"></div>
+    <p id="link-code"></p>
+    <p id="link-status" role="status"></p>
+    <form method="dialog" class="row">
+      <button type="button" class="btn" id="unlink">Play without connecting</button>
+      <button class="btn primary">Close</button>
+    </form>
+  </dialog>
+
+  <dialog id="join" aria-labelledby="join-title">
+    <h2 id="join-title">Use as card deck</h2>
+    <form id="join-form">
+      <label for="join-code">Code from the score keeper’s device</label>
+      <input id="join-code" name="code" required maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <div class="row">
+        <button type="button" class="btn" id="join-alone">Use without connecting</button>
+        <button class="btn primary">Connect</button>
+      </div>
+    </form>
+    <form method="dialog"><button class="link">Cancel</button></form>
   </dialog>
 
   <dialog id="confirm-new" aria-labelledby="confirm-title">
@@ -51,6 +83,7 @@
 
   <script src="game.js"></script>
   <script src="art.js"></script>
+  <script src="link.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -14,13 +14,7 @@ test('500 random games with on-screen dice all finish and survive saving', () =>
       else if (s.phase === 'ended') K.next(s);
       else if (s.phase === 'cleared') Math.random() < 0.5 ? K.bank(s) : K.draw(s);
       else {
-        if (s.own) {
-          if (Math.random() < 0.25) { K.logNothing(s); continue; }
-          for (let n = 0; n < 3; n++) K.log(s, 1 + Math.floor(Math.random() * 6));
-          if (!s.selected.length) continue;
-        } else {
-          s.roll.forEach((_, i) => { if (!s.selected.includes(i)) K.toggle(s, i); });
-        }
+        s.roll.forEach((_, i) => { if (!s.selected.includes(i)) K.toggle(s, i); });
         assert.ok(s.selected.length > 0);
         if (K.completesSix(s)) K.clearSix(s);
         else if (K.canBank(s) && Math.random() < 0.5) K.bank(s);

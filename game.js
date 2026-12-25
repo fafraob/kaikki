@@ -29,7 +29,7 @@
     return buf[0] % n;
   }
 
-  function newDeck(rng) {
+  function newDeck(rng = randomInt) {
     const deck = [];
     const add = (count, card) => { for (let i = 0; i < count; i++) deck.push({ ...card }); };
     for (const value of [200, 300, 400, 500, 600]) add(5, { type: 'berries', value });
@@ -46,30 +46,35 @@
     return deck;
   }
 
-  // own: players roll real dice and log them here
-  function newGame(names, { target = DEFAULT_TARGET, own = false } = {}, rng = randomInt) {
+  // own: players roll real dice and enter one total per turn.
+  // cards: with own dice, whether this device also shows the cards.
+  function newGame(names, { target = DEFAULT_TARGET, own = false, cards = true } = {}, rng = randomInt) {
     if (names.length < 2 || names.length > MAX_PLAYERS) throw new Error('Kaikki needs 2 to 10 players');
     const s = {
-      version: 2,
+      version: 3,
       target,
       own,
+      cards: cards || !own,
       players: names.map((name) => ({ name, score: 0 })),
       current: 0,
       deck: newDeck(rng),
       winners: null,
     };
-    startTurn(s);
+    startTurn(s, rng);
     return s;
   }
 
-  function startTurn(s) {
-    s.phase = 'draw'; // draw | roll | select | cleared | ended | over (own dice skip 'roll')
+  // Every turn opens with its card already drawn.
+  function startTurn(s, rng) {
+    s.phase = 'draw'; // on screen: roll | select | cleared, own dice: enter, both: ended | over
     s.card = null;
     s.carried = 0; // points from cards already completed this turn
-    s.tides = 0; // Tide cards completed this turn, applied to the leader on banking
+    s.run = 0; // own dice: points collected this turn, not banked yet
+    s.tides = 0; // Tide cards this turn, applied to the leader on banking
     s.result = null;
+    if (s.cards) return draw(s, rng);
     resetDice(s);
-    s.cleared = 0;
+    s.phase = 'enter';
   }
 
   function resetDice(s) {
@@ -106,7 +111,6 @@
 
   function canToggle(s, i) {
     if (s.phase !== 'select') return false;
-    if (s.own) return s.selected.includes(i);
     if (s.card.type === 'lights' || !dieScores(s, i)) return false;
     const v = s.roll[i];
     if (s.selected.includes(i)) return true;
@@ -126,12 +130,7 @@
         .filter((j) => j !== i && s.roll[j] === s.roll[i] && s.selected.includes(j) === on);
       group = [i, others[0], others[1]];
     }
-    if (s.own) {
-      s.roll = s.roll.filter((_, j) => !group.includes(j));
-      s.selected = s.roll.map((_, j) => j);
-    } else {
-      s.selected = on ? s.selected.filter((j) => !group.includes(j)) : [...s.selected, ...group];
-    }
+    s.selected = on ? s.selected.filter((j) => !group.includes(j)) : [...s.selected, ...group];
   }
 
   function everyScoringDie(s) {
@@ -155,17 +154,50 @@
   }
 
   function draw(s, rng = randomInt) {
-    if (s.phase !== 'draw' && s.phase !== 'cleared') return;
+    if (s.phase !== 'draw' && s.phase !== 'cleared' && !canDrawMore(s)) return;
     if (!s.deck.length) s.deck = newDeck(rng);
     s.card = s.deck.pop();
     resetDice(s);
     s.cleared = 0;
-    if (s.card.type === 'snow') end(s, 'snow', 0, s.carried);
-    else ready(s);
+    if (s.card.type === 'snow') end(s, 'snow', 0, s.own ? s.run : s.carried);
+    else s.phase = s.own ? 'enter' : 'roll';
+    // Tide has no stopping, so any points entered later mean it was completed
+    if (s.own && s.card.type === 'tide') s.tides++;
   }
 
-  function ready(s) {
-    s.phase = s.own ? 'select' : 'roll';
+  // Own dice. The players add up the turn themselves, bonuses included.
+  const canDrawMore = (s) => s.phase === 'enter' && s.cards && !['lights', 'midsummer'].includes(s.card.type);
+  const canEnter = (s, points) => s.phase === 'enter' && points > 0 && points % 50 === 0 &&
+    !(s.card && s.card.type === 'midsummer');
+  const canWin = (s) => s.phase === 'enter' && (!s.cards || s.card.type === 'midsummer');
+
+  function collect(s, points) {
+    if (canEnter(s, points)) s.run += points;
+  }
+
+  // Bank what was collected plus the points just typed
+  const canBankRun = (s, points = 0) => canEnter(s, s.run + points);
+  function bankRun(s, points = 0) {
+    if (canBankRun(s, points)) end(s, 'banked', s.run + points, 0);
+  }
+
+  function loseRun(s) {
+    if (s.phase === 'enter') end(s, 'none', 0, s.run);
+  }
+
+  // Cards on another device: the writer notes completed Tides, 0 to 2.
+  function cycleTides(s) {
+    if (s.phase === 'enter' && !s.cards) s.tides = (s.tides + 1) % 3;
+  }
+
+  function winWithMidsummer(s) {
+    if (canWin(s)) midsummerWin(s);
+  }
+
+  function midsummerWin(s) {
+    s.winners = [s.current];
+    s.result = { type: 'midsummer', gained: 0, lost: 0, hit: [] };
+    s.phase = 'over';
   }
 
   function canRoll(s) {
@@ -175,7 +207,6 @@
   function roll(s, rng = randomInt) {
     if (!canRoll(s)) return;
     if (s.phase === 'select') keepSelected(s);
-    if (s.own) return;
     s.roll = Array.from({ length: DICE - s.kept.length }, () => rng(6) + 1);
     s.selected = [];
     s.phase = 'select';
@@ -190,26 +221,6 @@
     const held = turnPoints(s);
     if (s.card.type === 'lights') end(s, 'lights', held, 0);
     else end(s, 'bust', 0, held);
-  }
-
-  // Own dice: log one die, or a whole triplet for numbers that only score in threes.
-  const logSize = (s, v) => (s.card.type === 'trail' || v === 1 || v === 5 ? 1 : 3);
-
-  function canLog(s, v) {
-    if (!s.own || s.phase !== 'select') return false;
-    if (s.card.type === 'trail' && (s.kept.includes(v) || s.roll.includes(v))) return false;
-    return s.kept.length + s.roll.length + logSize(s, v) <= DICE;
-  }
-
-  function log(s, v) {
-    if (!canLog(s, v)) return;
-    for (let n = logSize(s, v); n > 0; n--) s.roll.push(v);
-    s.selected = s.roll.map((_, i) => i);
-  }
-
-  const canLogNothing = (s) => s.own && s.phase === 'select' && !s.selected.length;
-  function logNothing(s) {
-    if (canLogNothing(s)) nothingScores(s);
   }
 
   function keepSelected(s) {
@@ -227,12 +238,10 @@
     const type = s.card.type;
     if (type === 'midsummer') {
       if (s.cleared === 2) {
-        s.winners = [s.current];
-        s.result = { type: 'midsummer', gained: 0, lost: 0, hit: [] };
-        s.phase = 'over';
+        midsummerWin(s);
       } else {
         resetDice(s);
-        ready(s);
+        s.phase = 'roll';
       }
       return;
     }
@@ -249,7 +258,7 @@
     s.dicePoints = 0;
     if (type === 'lights') {
       resetDice(s);
-      ready(s);
+      s.phase = 'roll';
     } else {
       s.phase = 'cleared';
     }
@@ -285,7 +294,7 @@
 
   function end(s, type, gained, lost) {
     const hit = [];
-    if (!lost && type !== 'snow') for (let n = s.tides; n > 0; n--) hitLeaders(s, hit);
+    if (type === 'banked' || type === 'lights') for (let n = s.tides; n > 0; n--) hitLeaders(s, hit);
     const p = s.players[s.current];
     p.score += gained;
     s.result = { type, gained, lost, hit };
@@ -296,14 +305,22 @@
     }
   }
 
-  function next(s) {
-    if (s.phase !== 'ended') return;
-    s.current = (s.current + 1) % s.players.length;
+  // Give up on showing cards here: from now on they are drawn elsewhere.
+  function detachCards(s) {
+    if (s.phase === 'over') return;
+    s.cards = false;
     startTurn(s);
   }
 
+  function next(s, rng = randomInt) {
+    if (s.phase !== 'ended') return;
+    s.last = { ...s.result, player: s.current };
+    s.current = (s.current + 1) % s.players.length;
+    startTurn(s, rng);
+  }
+
   return {
-    DEFAULT_TARGET, DICE, MAX_PLAYERS, CARDS, newDeck, newGame, scoreDice, dieScores, canToggle, toggle,
-    canLog, log, canLogNothing, logNothing, completesSix, turnPoints, leaders, draw, canRoll, roll, clearSix, canBank, bank, next,
+    randomInt, detachCards, DEFAULT_TARGET, DICE, MAX_PLAYERS, CARDS, newDeck, newGame, scoreDice, dieScores, canToggle, toggle,
+    canDrawMore, canEnter, canWin, collect, canBankRun, bankRun, loseRun, cycleTides, winWithMidsummer, completesSix, turnPoints, leaders, draw, canRoll, roll, clearSix, canBank, bank, next,
   };
 });
