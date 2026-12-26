@@ -7,7 +7,7 @@
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
-  const VERSION = 9; // raise together with ?v= in index.html, so that no device mixes old and new files
+  const VERSION = 10; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
   const ME = 'kaikki.me';
   const AUTO = 5000; // on-screen dice: a result moves on by itself after this time
@@ -414,14 +414,23 @@
       </section></main>`;
   }
 
+  // Which card it is, how rare, and what else was achieved
+  function achievements(award) {
+    const main = Awards.byId(award.id), more = award.badges.map((id) => Awards.byId(id));
+    return `<div class="earned"><p><b>${Awards.fullTitle(award)}</b> <span class="tier">${Awards.TIERS[main.tier].name}</span></p>${award.golden ? '<p>A golden version! Only about 1 in 20 winners gets one.</p>' : ''}<p>${main.how}. ${Awards.chanceText(main)}.</p>${
+      more.length ? `<ul>${more.map((a) => `<li><b>${a.title}</b> ${a.how}</li>`).join('')}</ul>` : ''}</div>`;
+  }
+
   function overView() {
     const s = game;
-    const title = `${s.players[s.winners[0]].name} wins`;
+    const title = `${s.players[s.winners[0]].name} wins`, award = currentAward();
     const order = s.players.map((p, i) => ({ ...p, win: s.winners.includes(i) })).sort((a, b) => b.win - a.win || b.score - a.score);
     return `${topbar()}<main class="setup">
-      <div class="setup-art trophy" style="--t:-${Math.round(performance.now())}ms">${Art.trophy()}</div>
-      <div><h2>${esc(title)}</h2>
+      ${award ? winnerCard(award) : `<div class="setup-art trophy">${Art.trophy()}</div>`}
+      <div class="result"><h2>${esc(title)}</h2>
         ${s.result.type === 'midsummer' ? '<p>Two Kaikkis in a row on the Midsummer card.</p>' : `<p>First to ${fmt(s.target)}, with ${fmt(s.result.gained)} points in the last turn.</p>`}
+        ${award ? achievements(award) : ''}
+        ${award && maySave() ? `<button class="btn kaikki wide" data-act="saveCard" data-key="saveCard">${handheld ? 'Save card to photos' : 'Download card'}</button>` : ''}
         <ol class="ranking">${order.map((p) => `<li class="${p.win ? 'win' : ''}"><span>${esc(p.name)}</span><b>${fmt(p.score)}</b></li>`).join('')}</ol>
         ${mayUndo() ? `<p>${undoButton()}</p>` : ''}
         ${guest ? `<p>${linkStatus === 'on' ? 'The host can start another game.' : STATUS[linkStatus] || ''}</p>` : '<div class="row"><button class="btn" data-act="setup">Change players</button><button class="btn primary" data-act="again">Play again</button></div>'}
@@ -458,8 +467,8 @@
     }
     const status = on ? s.text : 'Connection lost. Trying again…';
     return `${top}<main class="table deck linked">${scoresView(s, s.pending)}
-      <section class="stage" aria-label="Current card">${s.winner ? `<div class="card face"><div class="art">${Art.trophy()}</div><div class="text"><h2>${esc(s.winner)} wins</h2></div></div>` : cardView(s.card, on ? s.stamp : '')}</section>
-      <div class="status"><p>${on && s.last ? `<small>${esc(s.last)}</small>` : ''}${esc(status)}</p>${s.winner ? '' : `<div class="turn"><span>This turn</span><b>${fmt(s.pending)}</b></div>`}</div></main>`;
+      <section class="stage" aria-label="Current card">${s.winner ? (s.award ? winnerCard(s.award) : `<div class="card face"><div class="art">${Art.trophy()}</div><div class="text"><h2>${esc(s.winner)} wins</h2></div></div>`) : cardView(s.card, on ? s.stamp : '')}</section>
+      <div class="status"><p>${on && s.last ? `<small>${esc(s.last)}</small>` : ''}${esc(status)}</p>${s.winner ? (s.award ? `<p class="won"><strong>${esc(s.winner)} wins</strong><br>${Awards.fullTitle(s.award)}, ${Awards.TIERS[Awards.byId(s.award.id).tier].name}</p>` : '') : `<div class="turn"><span>This turn</span><b>${fmt(s.pending)}</b></div>`}</div></main>`;
   }
 
   // Score keeper: what the deck screens need to know. id names this moment of the game,
@@ -476,7 +485,7 @@
       text: over ? '' : s.phase === 'ended' ? message() : s.kaikki && s.phase === 'cleared' ? message()
         : `${who}, ${s.cleared ? 'one more Kaikki wins the game!' : 'roll the dice.'}`,
       stamp: stampText(),
-      pending: pending(), winner: over ? s.players[s.winners[0]].name : '',
+      pending: pending(), winner: over ? s.players[s.winners[0]].name : '', award: over ? Awards.of(s) : null,
     };
     const text = JSON.stringify(state);
     if (text === sent && !force) return;
@@ -492,7 +501,7 @@
     const common = {
       type: 'room', v: VERSION, rev, did, target: game ? game.target : setup.target,
       names: seats.map((p, i) => (typeof p === 'string' ? p.trim() || `Player ${i + 1}` : p.name)),
-      game: game && Room.pack(game, isAway), card: game ? game.deck.length : 0,
+      game: game && Room.pack(game, isAway), card: game ? game.deck.length : 0, award: game ? Awards.of(game) : null,
     };
     for (const conn of link.connections()) {
       if (!phones.has(conn) || (only && conn !== only)) continue;
@@ -558,7 +567,7 @@
     did = String(m.did);
     const before = room, wasMine = game && game.phase !== 'over' && room.you === game.current;
     room = {
-      rev: m.rev, card: m.card, undo: m.undo === true, you: Number.isInteger(m.you) ? m.you : -1,
+      rev: m.rev, card: m.card, award: Awards.clean(m.award), undo: m.undo === true, you: Number.isInteger(m.you) ? m.you : -1,
       target: Number(m.target) || K.DEFAULT_TARGET,
       names: (Array.isArray(m.names) ? m.names : []).slice(0, K.MAX_PLAYERS).map((n) => String(n).slice(0, 16)),
     };
@@ -585,7 +594,7 @@
     return {
       id: text(m.id), current: num(m.current), target: num(m.target) || K.DEFAULT_TARGET, card: { type: m.card.type, value },
       players: m.players.slice(0, K.MAX_PLAYERS).map((p) => ({ name: text(p && p.name, 16), score: num(p && p.score) })),
-      last: text(m.last), text: text(m.text), stamp: text(m.stamp, 40), pending: num(m.pending), winner: text(m.winner, 16),
+      last: text(m.last), text: text(m.text), stamp: text(m.stamp, 40), pending: num(m.pending), winner: text(m.winner, 16), award: Awards.clean(m.award),
     };
   }
 
@@ -760,8 +769,9 @@
   function noticeWin() {
     const s = isDeck() ? deckCode() && remote : game, won = s ? Boolean(isDeck() ? s.winner : s.phase === 'over') : null;
     const box = document.getElementById('confetti');
-    if (!won) box.replaceChildren();
+    if (!won) { box.replaceChildren(); wonAt = -60000; }
     else if (hadWinner === false && did !== 'undo') {
+      wonAt = performance.now();
       const jackpot = document.querySelector('.burst');
       Sound.win(jackpot ? 1.7 : 0.9);
       const colours = ['#b93a45', '#e5b13f', '#24505a', '#5f8a72', '#6ff0b4', '#f7f8f5', '#cdbde2'];
@@ -772,19 +782,61 @@
     hadWinner = won;
   }
 
+  // The more points are banked, the more berries fly
+  let berryTimer = 0;
+  function throwBerries(points) {
+    const box = document.getElementById('berries'), n = Math.round(Math.max(4, Math.min(130, points / 38)));
+    box.innerHTML = Array.from({ length: n }, (_, i) => `<i style="--x:${((Math.random() - 0.5) * Math.min(100, 34 + n)).toFixed(1)}vw;--y:-${(14 + Math.random() * Math.min(76, 24 + n * 0.6)).toFixed(1)}vh;--r:${Math.round(Math.random() * 500 - 250)}deg;--s:${(0.6 + Math.random() * (0.5 + n / 110)).toFixed(2)};--d:${Math.round(1500 + Math.random() * 900)}ms;--late:${Math.round(Math.random() * n * 7)}ms">${Art.piece('berries', i % 4 === 3 ? 1 : 0)}</i>`).join('');
+    clearTimeout(berryTimer);
+    berryTimer = setTimeout(() => box.replaceChildren(), 3600);
+  }
+
+  // The winner's card. It shows its back with the trophy first, then turns over.
+  let wonAt = -60000, picture = null; // picture: the card as a file, ready before anyone taps "Save"
+  const currentAward = () => (isDeck() ? remote && remote.award : guest ? room && room.award : game && Awards.of(game));
+  function winnerCard(award) {
+    const tier = Awards.byId(award.id).tier;
+    return `<div class="winner-card tier${tier}" style="--gone:-${Math.round(performance.now() - wonAt)}ms;--t:-${Math.round(performance.now())}ms"><div class="turning">
+      <div class="side front">${Cards.draw(award)}</div><div class="side back">${Cards.back(award.golden)}</div></div></div>`;
+  }
+  const maySave = () => (guest ? room.you === game.winners[0] : !game.phones || !game.players[game.winners[0]].id);
+  function preparePicture() {
+    const award = !isDeck() && game && game.phase === 'over' && maySave() ? currentAward() : null, key = award ? JSON.stringify(award) : '';
+    if (picture && picture.key === key) return;
+    const mine = picture = { key, file: null };
+    if (award) mine.ready = Cards.file(award).then((file) => { mine.file = file; }, () => {});
+  }
+  const handheld = matchMedia('(pointer: coarse)').matches;
+  const canShare = (file) => handheld && navigator.canShare && navigator.canShare({ files: [file] });
+  async function saveCard() {
+    if (!picture) return;
+    if (!picture.file) await picture.ready;
+    const { file } = picture;
+    if (!file) { live.textContent = 'The picture could not be made.'; return; }
+    if (canShare(file)) { // phones: their own menu offers "Save image"
+      try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+
   // Someone's score went up: points were banked
   let scores = null;
   function noticeBank() {
     const s = isDeck() ? deckCode() && remote : game, now = s ? s.players.map((p) => p.score) : null;
     if (now && scores && now.length === scores.length && did !== 'undo' && now.some((n, i) => n > scores[i])) {
       Sound.cash();
+      throwBerries(Math.max(...now.map((n, i) => n - scores[i])));
       cashAt = performance.now();
     }
     scores = now;
   }
   // During a game, say so if this device is still silent. A tap anywhere is enough.
   function updateSoundHint() {
-    const playing = isDeck() ? deckCode() && remote : game;
+    const playing = isDeck() ? deckCode() && remote && !remote.winner : game && game.phase !== 'over';
     document.getElementById('sound-hint').hidden = !(playing && Sound.isBlocked());
   }
   Sound.onChange(updateSoundHint);
@@ -809,6 +861,7 @@
     noticeBank();
     noticeLoss();
     noticeWin();
+    preparePicture();
     updateSoundHint();
     if (animate === 'roll' && game) Sound.dice(game.roll.length);
     const key = document.activeElement && document.activeElement.dataset.key;
@@ -917,6 +970,7 @@
     again: () => start(seats()),
     addPlayer: () => { setup.names.push(''); render(); app.querySelector(`[data-key="name-${setup.names.length - 1}"]`).focus(); },
     remove: (i) => { setup.names.splice(i, 1); store.set(SETUP, setup); render(); },
+    saveCard,
     sound: () => { Sound.toggle(); render(); },
     help: () => { helping = game.current; render(); },
     rename: () => { renaming = true; render(); app.querySelector('[data-key=me]').focus(); },
@@ -958,6 +1012,7 @@
     if (name === 'undo' && !history.length) return;
     const before = { game: JSON.parse(JSON.stringify(game)), entry };
     play[name](i);
+    if (game.phase === 'over' && !game.endedAt) game.endedAt = Date.now();
     if (name !== 'toggle') rev++;
     did = name;
     const undoable = game.own ? ['draw', 'win', 'kaikki', 'enter', 'bank', 'none'].includes(name)
@@ -1109,6 +1164,17 @@
 
   document.getElementById('card-list').innerHTML = CARD_LIST.map(([c, count, text]) =>
     `<tr><th scope="row">${K.CARDS[c.type].name}<small>${count}</small></th><td>${text || CARD_TEXT[c.type].rule(c)}</td></tr>`).join('');
+  document.getElementById('award-list').innerHTML = Awards.LIST.filter((a) => !a.secret).map((a) =>
+    `<tr><th scope="row">${a.title}<small>${Awards.TIERS[a.tier].name}</small></th><td>${a.how}</td></tr>`).join('');
+  // Tilting the card with a finger or the mouse moves its reflection
+  app.addEventListener('pointermove', (e) => {
+    const card = e.target.closest && e.target.closest('.winner-card');
+    if (!card) return;
+    const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+    card.style.setProperty('--tx', `${(x * 22).toFixed(1)}deg`);
+    card.style.setProperty('--ty', `${(-y * 16).toFixed(1)}deg`);
+    card.style.setProperty('--move', `${(x * 420).toFixed(0)}px`);
+  });
   if (guest) store.set(ME, me);
   if (isDeck() && !deckCode() && !deck) shuffleDeck(); else render();
 })();

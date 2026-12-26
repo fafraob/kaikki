@@ -59,9 +59,21 @@
       current: 0,
       deck: newDeck(rng),
       winners: null,
+      stats: names.map(() => newStats()),
     };
     startTurn(s, rng);
+    s.golden = rng(20) === 0; // the winner's card will be a golden one; settled now, so that Undo can't try again
     return s;
+  }
+
+  // What each player achieved in this game, for the winner's card (awards.js)
+  const newStats = () => ({
+    turns: 0, kaikkis: 0, best: 0, lost: 0, busts: 0, snows: 0, chain: 0, oneThrow: 0, taken: 0, lights: 0, behind: 0, done: {},
+  });
+  // Games saved before achievements were counted start counting late
+  function statsOf(s, i = s.current) {
+    if (!s.stats) s.stats = s.players.map(() => ({ ...newStats(), late: true }));
+    return s.stats[i];
   }
 
   // Every turn opens with its card already drawn.
@@ -70,6 +82,7 @@
     s.card = null;
     s.carried = 0; // points from cards already completed this turn
     s.tides = 0; // Tide cards completed this turn, applied to the leader on banking
+    s.chain = 0; // Kaikkis in this turn
     s.kaikki = null; // the last completed card: { type, value, from, to }
     s.result = null;
     if (s.cards) return draw(s, rng);
@@ -222,6 +235,7 @@
   }
 
   function midsummerWin(s) {
+    statsOf(s).turns++;
     s.winners = [s.current];
     s.result = { type: 'midsummer', gained: 0, lost: 0, hit: [] };
     s.phase = 'over';
@@ -260,6 +274,7 @@
   // All six dice are set aside: a "Kaikki".
   function clearSix(s) {
     if (!completesSix(s)) return;
+    if (!s.kept.length) statsOf(s).oneThrow++;
     keepSelected(s);
     completeCard(s);
   }
@@ -267,7 +282,11 @@
   // Apply the card's effect to the points of this turn.
   function completeCard(s) {
     s.cleared++;
-    const type = s.card.type;
+    const type = s.card.type, mine = statsOf(s);
+    s.chain = (s.chain || 0) + 1;
+    mine.kaikkis++;
+    mine.chain = Math.max(mine.chain, s.chain);
+    mine.done[type] = (mine.done[type] || 0) + 1;
     if (type === 'midsummer') {
       if (s.cleared === 2) {
         midsummerWin(s);
@@ -309,6 +328,7 @@
       const p = s.players[i];
       const lost = Math.min(1000, p.score);
       p.score -= lost;
+      statsOf(s).taken += lost;
       const seen = hit.find((h) => h.player === i);
       if (seen) seen.lost += lost;
       else hit.push({ player: i, lost });
@@ -332,6 +352,15 @@
     if (type === 'banked' || type === 'lights') for (let n = s.tides; n > 0; n--) hitLeaders(s, hit);
     const p = s.players[s.current];
     p.score += gained;
+    const mine = statsOf(s);
+    mine.turns++;
+    mine.best = Math.max(mine.best, gained);
+    mine.lost += lost;
+    if (type === 'bust' || type === 'none') mine.busts++;
+    if (type === 'snow') mine.snows++;
+    if (type === 'lights') mine.lights = Math.max(mine.lights, gained);
+    const top = Math.max(...s.players.map((x) => x.score));
+    s.players.forEach((x, i) => { statsOf(s, i).behind = Math.max(statsOf(s, i).behind, top - x.score); });
     s.result = { type, gained, lost, hit };
     s.phase = 'ended';
     if (p.score >= s.target) { // first to the target wins at once
@@ -355,7 +384,7 @@
   }
 
   return {
-    randomInt, detachCards, DEFAULT_TARGET, DICE, MAX_PLAYERS, CARDS, newDeck, newGame, scoreDice, dieScores, canToggle, toggle,
+    statsOf, randomInt, detachCards, DEFAULT_TARGET, DICE, MAX_PLAYERS, CARDS, newDeck, newGame, scoreDice, dieScores, canToggle, toggle,
     canStopWith, canClearWith, canKaikki, kaikki, canBankOwn, bankOwn, canFail, fail, skip, canWin, cycleTides, winWithMidsummer, completesSix, turnPoints, leaders, draw, canRoll, roll, clearSix, canBank, bank, next,
   };
 });

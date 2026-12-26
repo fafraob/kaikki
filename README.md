@@ -52,6 +52,10 @@ Had her last roll been 3 and 4, nothing would have scored and all of it would ha
 | Trail | 5 | Collect 1 to 6 for 2,000 points |
 | Midsummer | 1 | Two Kaikkis in a row win the game |
 
+## The winner's card
+
+The winner gets a card with their name, numbers, date and time, and can save it as a picture. There are 35 different cards from Common to Legendary, for example for 5 Kaikkis in one game, a comeback from 3,000 points behind, or 5,000 points in one turn. Five are secret, and about 1 win in 20 gives a golden version. How rare the achievements are was measured in 24,000 simulated games.
+
 ## Ways to play
 
 - **On-screen dice, one device:** pass one phone, tablet or laptop around.
@@ -72,6 +76,8 @@ Plain HTML, CSS and JavaScript, with no build step.
 |---|---|
 | `game.js` | Rules and game state |
 | `art.js` | Card and dice drawings |
+| `awards.js` | Which card the winner gets, and how rare it is |
+| `cards.js` | The winner's cards, and saving them as a picture |
 | `app.js` | Screen and input |
 | `link.js` | Direct connection between devices |
 | `room.js` | What the host sends to the other phones, and the checks on it |

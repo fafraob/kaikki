@@ -7,7 +7,7 @@
   <meta name="description" content="A free dice and card game for 2 to 10 players, on one shared device or everyone on their own phone.">
   <meta name="theme-color" content="#e6ebe9">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <div id="app"><noscript>Kaikki needs JavaScript to run.</noscript></div>
@@ -15,6 +15,7 @@
 
   <button id="sound-hint" type="button" hidden>Tap to turn the sound on</button>
   <div id="burst" aria-hidden="true"></div>
+  <div id="berries" aria-hidden="true"></div>
   <div id="confetti" aria-hidden="true"></div>
 
   <dialog id="rules" aria-labelledby="rules-title">
@@ -51,6 +52,10 @@
     </table>
     <h3>The 56 cards</h3>
     <table id="card-list"></table>
+    <h3>The winner’s card</h3>
+    <p>The winner gets a card with their name, numbers, date and time. The rarest thing you achieved decides which one; everything else becomes a badge and raises the rating. Kaikkis and a big best turn raise it too. Rare cards have a silver reflection, epic ones gold, and legendary ones a rainbow. Only the winner’s phone can save the card as a picture.</p>
+    <p>With a little luck, about 1 time in 20, any card appears as a golden version. There are also five secret cards that aren’t listed here.</p>
+    <table id="award-list"></table>
     <h3>About this site</h3>
     <p>A free hobby project for family and friends. Names and scores are saved only in this browser. There are no cookies, ads or tracking. The site is hosted on GitHub Pages, which logs visitors’ IP addresses for security.</p>
     <p>Dice sounds by Kenney (kenney.nl), coins by LordTomorrow and Vinrax, cheering by starlite. All are free to use.</p>
@@ -95,11 +100,13 @@
     </form>
   </dialog>
 
-  <script src="game.js?v=9"></script>
-  <script src="art.js?v=9"></script>
-  <script src="room.js?v=9"></script>
-  <script src="sound.js?v=9"></script>
-  <script src="link.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="game.js?v=10"></script>
+  <script src="art.js?v=10"></script>
+  <script src="awards.js?v=10"></script>
+  <script src="cards.js?v=10"></script>
+  <script src="room.js?v=10"></script>
+  <script src="sound.js?v=10"></script>
+  <script src="link.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
