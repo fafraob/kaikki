@@ -75,5 +75,6 @@ Plain HTML, CSS and JavaScript, with no build step.
 | `app.js` | Screen and input |
 | `link.js` | Direct connection between devices |
 | `room.js` | What the host sends to the other phones, and the checks on it |
+| `sound.js` | Dice and jackpot sounds, made in the browser |
 | `style.css` | Look and layout |
 | `vendor/` | PeerJS 1.5.5 and qrcode-generator 2.0.4, both MIT licensed |

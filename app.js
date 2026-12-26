@@ -7,10 +7,11 @@
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
-  const VERSION = 6; // raise together with ?v= in index.html, so that no device mixes old and new files
+  const VERSION = 7; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
   const ME = 'kaikki.me';
-  const STAY = ['snow', 'bust', 'lights']; // results that stay on screen until someone taps Next; with own dice only snow does
+  const AUTO = 5000; // on-screen dice: a result moves on by itself after this time
+  const STAY = ['snow', 'bust', 'lights']; // results that stay on screen for a moment, or until Next is tapped; with own dice only snow does
 
   const CARD_TEXT = {
     berries: { big: (c) => `+${c.value}`, rule: (c) => `Set aside all six dice to add ${c.value} points.` },
@@ -109,12 +110,14 @@
     return history.length > 0 && (!game.phones || !game.players[lastActor()].id || isAway(lastActor()));
   }
 
+  const bell = () => `<button class="icon bell" data-act="sound" data-key="sound" aria-pressed="${Sound.isOn()}" aria-label="Sound" title="Sound ${Sound.isOn() ? 'on' : 'off'}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17v-6a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21h4"/>${Sound.isOn() ? '' : '<path d="M4 4l16 17"/>'}</svg></button>`;
   const topbar = () => guest ? `<header class="top"><h1>Kaikki</h1><nav>
-    <button class="link" data-act="rules">Rules</button><button class="link" data-act="quit">Leave</button></nav></header>` : `<header class="top"><h1>Kaikki</h1><nav>
+    <button class="link" data-act="rules">Rules</button><button class="link" data-act="quit">Leave</button>${bell()}</nav></header>` : `<header class="top"><h1>Kaikki</h1><nav>
     ${game && game.remote ? `<button class="link ${linked() ? 'on' : 'off'}" data-act="showLink" aria-label="Card deck: ${STATUS[linkStatus] || ''}">Deck</button>` : ''}
     ${game && game.phones ? `<button class="link ${game.players.some((p, i) => isAway(i)) ? 'off' : 'on'}" data-act="showLink" aria-label="Phones: show the code">Phones</button>` : ''}
     <button class="link" data-act="rules">Rules</button>
-    ${game ? '<button class="link" data-act="leave">New game</button>' : ''}</nav></header>`;
+    ${game ? '<button class="link" data-act="leave">New<span class="more">&nbsp;game</span></button>' : ''}${bell()}</nav></header>`;
 
   const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
   const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
@@ -128,9 +131,9 @@
       <form id="players">
         <h2>Who’s playing?</h2>
         <p class="hint">Has someone already started a game? <button type="button" class="link" data-act="joinGame">Join with a code</button></p>
-        <p>${lobby ? 'Type your own name. Players without a phone can play on this one.' : 'Add 2 to 10 players.'} Drag the handles to change the turn order.</p>
-        <ul>${names.map((n, i) => `<li class="player">
-          <button type="button" class="icon grip" data-i="${i}" data-key="grip-${i}" aria-label="Move player ${i + 1}, use the up and down arrow keys">${GRIP}</button>
+        <p>${lobby ? 'Type your own name. Players without a phone can play on this one.' : 'Add 2 to 10 players.'} ${own ? 'Drag the handles to change the turn order.' : 'The turn order is shuffled when the game starts.'}</p>
+        <ul>${names.map((n, i) => `<li class="player ${own ? '' : 'plain'}">
+          ${own ? `<button type="button" class="icon grip" data-i="${i}" data-key="grip-${i}" aria-label="Move player ${i + 1}, use the up and down arrow keys">${GRIP}</button>` : ''}
           ${n.id ? `<span class="guest">${esc(n.name)}<small>${[...phones.values()].includes(n.id) ? 'On their phone' : 'Not connected'}</small></span>` : `<input data-key="name-${i}" data-i="${i}" value="${esc(n)}" maxlength="16" aria-label="Player ${i + 1}" placeholder="Player ${i + 1}" autocomplete="off" enterkeyhint="next">`}
           ${removable(n) ? `<button type="button" class="icon" data-act="remove" data-i="${i}" aria-label="Remove player ${i + 1}">${CROSS}</button>` : ''}
         </li>`).join('')}</ul>
@@ -254,6 +257,7 @@
   // The previous player's result, until the current player has done something
   function lastTurn() {
     const s = game;
+    if (!s.last && !s.own && s.phase === 'roll' && !s.cleared && !s.carried && !s.kept.length) return 'The order was shuffled.';
     if (!s.last || s.carried || s.cleared || s.kept.length || (s.roll.length && s.phase !== 'ended')) return '';
     return outcome(s.last, s.players[s.last.player].name);
   }
@@ -360,6 +364,8 @@
 
   const canBankNow = () => K.canBankOwn(game, Number(entry));
 
+  // Time until the next turn starts by itself, as a bar that fills up
+  const counting = () => (autoKey ? `counting" style="--gone:-${Math.round(performance.now() - autoSince)}ms` : '');
   function actionsView() {
     const s = game;
     const btn = (act, label, primary, off) =>
@@ -368,6 +374,7 @@
     if (!mayAct()) {
       const who = esc(s.players[s.current].name);
       if (guest && linkStatus !== 'on') return `<p class="wait">${STATUS[linkStatus] || ''}</p>`;
+      if (s.phase === 'ended') return `<p class="wait ${counting()}">Next: ${esc(s.players[(s.current + 1) % s.players.length].name)}</p>`;
       if (!guest && isAway(s.current)) return btn('skip', 'Skip turn') + btn('help', `Play for ${who}`, true);
       return `<p class="wait">${isAway(s.current) ? `Waiting for ${who}. The host can step in.` : `${who}’s turn`}</p>`;
     }
@@ -385,7 +392,7 @@
     if (s.phase === 'cleared') return btn('draw', 'Risk a new card') + btn('bank', `Bank ${pts}`, true);
     if (s.phase === 'ended') {
       const next = s.players[(s.current + 1) % s.players.length].name;
-      return btn('next', `Next: ${esc(next)}`, true);
+      return btn('next', `Next: ${esc(next)}`, true).replace('btn primary', `btn primary ${counting()}`);
     }
     if (K.completesSix(s)) return btn('rollAll', 'Roll all six again', true); // Northern Lights
     const left = K.DICE - s.kept.length - s.selected.length;
@@ -443,7 +450,7 @@
   // Connected: a pure display of the score keeper's game
   function linkedDeckView() {
     const s = remote, on = linkStatus === 'on';
-    const top = `<header class="top"><h1>Kaikki</h1><nav><button class="link" data-act="rules">Rules</button><a class="link" href="#">Close</a></nav></header>`;
+    const top = `<header class="top"><h1>Kaikki</h1><nav><button class="link" data-act="rules">Rules</button><a class="link" href="#">Close</a>${bell()}</nav></header>`;
     if (!s) {
       return `${top}<main class="table deck"><section class="stage"><div class="card sheet"><h2>${STATUS[linkStatus] || ''}</h2>
         <p>Code ${deckCode()}. Keep the game open on the score keeper’s device.</p></div></section>
@@ -548,6 +555,7 @@
     if (m.v !== VERSION) { room = game = null; linkStatus = 'version'; return render(); }
     const next = m.game ? Room.unpack(m.game) : null;
     if (m.game && !next) return;
+    did = String(m.did);
     const before = room, wasMine = game && game.phase !== 'over' && room.you === game.current;
     room = {
       rev: m.rev, card: m.card, undo: m.undo === true, you: Number.isInteger(m.you) ? m.you : -1,
@@ -705,9 +713,54 @@
   for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => setTimeout(release, 60), true); // after the click
   addEventListener('focusout', () => setTimeout(release, 60));
 
+  // On-screen dice: the next turn starts by itself. The host keeps the time; other phones only show it.
+  let autoKey = '', autoSince = 0, autoTimer = 0;
+  function updateAuto() {
+    const key = !isDeck() && game && !game.own && game.phase === 'ended' ? String(guest ? room.rev : rev) : '';
+    if (key === autoKey) return;
+    clearTimeout(autoTimer);
+    autoKey = key;
+    autoSince = performance.now();
+    if (key && !guest) autoTimer = setTimeout(autoNext, AUTO);
+  }
+  function autoNext() {
+    if (document.querySelector('dialog[open]')) autoTimer = setTimeout(autoNext, 1000); // someone is reading the rules
+    else if (!isDeck() && game && game.phase === 'ended') nextTurn();
+  }
+
+  // All six dice set aside: burst and jackpot, once, on every device that shows the game
+  let seen = null; // { place, count } at the last render
+  function noticeKaikki() {
+    let now = null;
+    if (isDeck()) {
+      if (deckCode() && remote) now = { place: `deck ${remote.id}`, count: remote.winner && remote.card.type === 'midsummer' ? 2 : remote.stamp ? 1 : 0, card: remote.card };
+    } else if (game && game.card) {
+      now = { place: 'game', count: (game.cleared || 0) + (K.completesSix(game) ? 1 : 0), card: game.card };
+    }
+    const again = now && seen && now.place === seen.place && now.count > seen.count && (isDeck() || did !== 'undo');
+    seen = now;
+    if (animate === 'card' && !again) document.getElementById('burst').replaceChildren();
+    if (again) celebrate(now.card, animate === 'roll' ? 550 : 0);
+  }
+  let burstTimer = 0;
+  function celebrate(card, delay) {
+    const box = document.getElementById('burst'), worth = bonusText(card);
+    Sound.jackpot(delay / 1000);
+    box.innerHTML = `<div class="burst" style="--wait:${delay}ms">${Array.from({ length: 34 }, (_, i) => {
+      const angle = (i / 34) * Math.PI * 2 + Math.random() * 0.3, far = 28 + Math.random() * 34;
+      return `<span class="piece" style="--x:${(Math.cos(angle) * far).toFixed(1)}vmax;--y:${(Math.sin(angle) * far).toFixed(1)}vmax;--r:${Math.round(Math.random() * 720 - 360)}deg;--s:${(0.7 + Math.random() * 0.9).toFixed(2)};--late:${Math.round(Math.random() * 260)}ms">${Art.piece(card.type, i)}</span>`;
+    }).join('')}<strong>KAIKKI!${worth ? `<small>${worth}</small>` : ''}</strong></div>`;
+    document.body.classList.add('hop');
+    clearTimeout(burstTimer);
+    burstTimer = setTimeout(() => { box.replaceChildren(); document.body.classList.remove('hop'); }, delay + 2300);
+  }
+
   function render() {
     waiting = false;
     updateLink();
+    updateAuto();
+    noticeKaikki();
+    if (animate === 'roll' && game) Sound.dice(game.roll.length);
     const key = document.activeElement && document.activeElement.dataset.key;
     const strip = app.querySelector('.scores');
     const scroll = strip ? strip.scrollLeft : 0;
@@ -752,7 +805,17 @@
     render();
   }
 
+  function shuffled(list) {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = K.randomInt(i + 1);
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  }
   function start(list) {
+    const order = list; // as typed or joined
+    if (!setup.own) list = shuffled(list);
     game = K.newGame(list.map((n) => (n.id ? n.name : n)), { target: setup.target, own: setup.own });
     game.phones = usesPhonesSetup();
     if (game.phones) list.forEach((n, i) => { if (n.id) game.players[i].id = n.id; });
@@ -762,7 +825,7 @@
     game.remote = setup.own && !setup.cards; // cards show on a second device while it is connected
     if (game.remote && !setup.code) setup.code = letters(6);
     clearHistory();
-    setup.names = list;
+    setup.names = order;
     store.set(SETUP, setup);
     store.set(SAVE, game);
     animate = 'card';
@@ -803,6 +866,7 @@
     again: () => start(seats()),
     addPlayer: () => { setup.names.push(''); render(); app.querySelector(`[data-key="name-${setup.names.length - 1}"]`).focus(); },
     remove: (i) => { setup.names.splice(i, 1); store.set(SETUP, setup); render(); },
+    sound: () => { Sound.toggle(); render(); },
     help: () => { helping = game.current; render(); },
     rename: () => { renaming = true; render(); app.querySelector('[data-key=me]').focus(); },
     quit: () => {

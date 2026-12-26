@@ -7,11 +7,13 @@
   <meta name="description" content="A free dice and card game for 2 to 10 players, on one shared device or everyone on their own phone.">
   <meta name="theme-color" content="#e6ebe9">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <div id="app"><noscript>Kaikki needs JavaScript to run.</noscript></div>
   <p id="live" class="sr-only" aria-live="polite"></p>
+
+  <div id="burst" aria-hidden="true"></div>
 
   <dialog id="rules" aria-labelledby="rules-title">
     <h2 id="rules-title">How to play</h2>
@@ -23,6 +25,7 @@
       <li>Bank your points, or roll the dice that are left. If nothing scores, the points from this turn are gone.</li>
     </ol>
     <p>Setting aside all six dice is a <strong>Kaikki</strong>, Finnish for “all”. You can then bank, or draw another card and risk what you have.</p>
+    <p>With on-screen dice, the turn order is shuffled when the game starts. If nothing scores, the next turn starts by itself after five seconds, or when you tap “Next”. The bell at the top turns the sound on and off.</p>
     <p>After you bank, the next player’s card comes up by itself. “Undo” takes back the last step, even after the turn has moved on. It can’t take back an on-screen roll.</p>
     <h3>Everyone on their own phone</h3>
     <p>Choose “One each” under Phones. The others scan the code and type their name. When it’s your turn, you roll on your own phone, and everyone sees the card, the dice and the scores.</p>
@@ -89,10 +92,11 @@
     </form>
   </dialog>
 
-  <script src="game.js?v=6"></script>
-  <script src="art.js?v=6"></script>
-  <script src="room.js?v=6"></script>
-  <script src="link.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="game.js?v=7"></script>
+  <script src="art.js?v=7"></script>
+  <script src="room.js?v=7"></script>
+  <script src="sound.js?v=7"></script>
+  <script src="link.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

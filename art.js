@@ -73,5 +73,25 @@ const Art = (() => {
   const die = (v) => `<svg viewBox="0 0 60 60" aria-hidden="true">${(PIPS[v] || []).map((p) =>
     `<circle cx="${15 + (p % 3) * 15}" cy="${15 + Math.floor(p / 3) * 15}" r="5.4"/>`).join('')}</svg>`;
 
-  return { card: (c) => art[c.type](c), die };
+  // Small pieces of a card that fly over the screen after a Kaikki
+  const star = (fill) => `<path d="M20 2L25 15L38 20L25 25L20 38L15 25L2 20L15 15Z" fill="${fill}"/>`;
+  const flower = (petal, middle) => [0, 72, 144, 216, 288].map((a) => `<circle cx="20" cy="9" r="8" fill="${petal}" transform="rotate(${a} 20 20)"/>`).join('') + `<circle cx="20" cy="20" r="6" fill="${middle}"/>`;
+  const note = (fill) => `<path d="M14 30V8L32 4V26" fill="none" stroke="${fill}" stroke-width="4"/><circle cx="10" cy="31" r="6" fill="${fill}"/><circle cx="28" cy="27" r="6" fill="${fill}"/>`;
+  const PIECES = {
+    berries: [`<circle cx="20" cy="24" r="13" fill="${C.berry}"/><circle cx="15" cy="19" r="3" fill="${C.snow}"/><path d="M20 12Q22 4 30 2" fill="none" stroke="${C.spruce}" stroke-width="3"/>`,
+      `<path d="M20 38C36 26 34 10 20 2C6 10 4 26 20 38Z" fill="${C.leaf}"/>`],
+    echo: [note('#4a3766'), note(C.sun), `<circle cx="20" cy="20" r="14" fill="none" stroke="${C.snow}" stroke-width="5"/>`],
+    tide: [`<path d="M20 2C30 17 34 22 34 27A14 12 0 0 1 6 27C6 22 10 17 20 2Z" fill="#7fc4d0"/>`,
+      `<path d="M2 24Q11 8 20 24T38 24" fill="none" stroke="${C.snow}" stroke-width="6" stroke-linecap="round"/>`,
+      `<path d="M4 26H36L30 36H10Z" fill="${C.berry}"/><path d="M19 23V3L34 23Z" fill="${C.snow}"/>`],
+    trail: [1, 2, 3, 4, 5, 6].map((n) => `<rect x="3" y="3" width="34" height="34" rx="8" fill="${n % 2 ? C.spruce : '#4d8a68'}"/><g fill="${C.snow}">${PIPS[n].map((p) => `<circle cx="${11 + (p % 3) * 9}" cy="${11 + Math.floor(p / 3) * 9}" r="3.300"/>`).join('')}</g>`),
+    lights: [star('#6ff0b4'), star('#f07ab0'), star('#ffffff'), star('#55c3e0')],
+    midsummer: [flower(C.berry, C.sun), flower(C.snow, C.sun), flower('#4d8a68', C.snow)],
+  };
+  const piece = (type, i) => {
+    const all = PIECES[type] || PIECES.midsummer;
+    return `<svg viewBox="0 0 40 40" aria-hidden="true">${all[i % all.length]}</svg>`;
+  };
+
+  return { card: (c) => art[c.type](c), die, piece };
 })();
