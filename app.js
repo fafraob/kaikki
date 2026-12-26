@@ -7,7 +7,7 @@
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
-  const VERSION = 10; // raise together with ?v= in index.html, so that no device mixes old and new files
+  const VERSION = 11; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
   const ME = 'kaikki.me';
   const AUTO = 5000; // on-screen dice: a result moves on by itself after this time
@@ -156,6 +156,7 @@
           <input id="target" name="target" type="number" inputmode="numeric" min="500" max="50000" step="50" required value="${target}">
           <button type="button" class="icon" data-act="more" aria-label="500 more points"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
         </div></div>
+        <p class="hint" id="target-hint" aria-live="polite">${cardHint()}</p>
         <button class="btn primary wide" data-key="start" ${names.length < 2 ? 'disabled' : ''}>${names.length < 2 ? 'Waiting for players' : 'Start game'}</button>
         <p class="hint">Keeping score on another device? <button type="button" class="link" data-act="join">Use as card deck</button></p>
       </form></main>`;
@@ -426,10 +427,10 @@
     const title = `${s.players[s.winners[0]].name} wins`, award = currentAward();
     const order = s.players.map((p, i) => ({ ...p, win: s.winners.includes(i) })).sort((a, b) => b.win - a.win || b.score - a.score);
     return `${topbar()}<main class="setup">
-      ${award ? winnerCard(award) : `<div class="setup-art trophy">${Art.trophy()}</div>`}
+      ${award ? winnerCard(award) : `<div class="setup-art trophy" style="--t:-${Math.round(performance.now())}ms">${Art.trophy()}</div>`}
       <div class="result"><h2>${esc(title)}</h2>
         ${s.result.type === 'midsummer' ? '<p>Two Kaikkis in a row on the Midsummer card.</p>' : `<p>First to ${fmt(s.target)}, with ${fmt(s.result.gained)} points in the last turn.</p>`}
-        ${award ? achievements(award) : ''}
+        ${award ? achievements(award) : s.target === Awards.TARGET ? '' : `<p>Winner’s cards are only for games to ${fmt(Awards.TARGET)}.</p>`}
         ${award && maySave() ? `<button class="btn kaikki wide" data-act="saveCard" data-key="saveCard">${handheld ? 'Save card to photos' : 'Download card'}</button>` : ''}
         <ol class="ranking">${order.map((p) => `<li class="${p.win ? 'win' : ''}"><span>${esc(p.name)}</span><b>${fmt(p.score)}</b></li>`).join('')}</ol>
         ${mayUndo() ? `<p>${undoButton()}</p>` : ''}
@@ -791,6 +792,8 @@
     berryTimer = setTimeout(() => box.replaceChildren(), 3600);
   }
 
+  const cardHint = () => (setup.target === Awards.TARGET ? 'The winner gets a card.' : `No winner’s card: only games to ${fmt(Awards.TARGET)} have one.`);
+
   // The winner's card. It shows its back with the trophy first, then turns over.
   let wonAt = -60000, picture = null; // picture: the card as a file, ready before anyone taps "Save"
   const currentAward = () => (isDeck() ? remote && remote.award : guest ? room && room.award : game && Awards.of(game));
@@ -961,6 +964,7 @@
   function stepTarget(by) {
     setup.target = Math.max(500, Math.min(50000, (Math.round(setup.target / 500) || 0) * 500 + by));
     app.querySelector('[name=target]').value = setup.target;
+    app.querySelector('#target-hint').textContent = cardHint();
   }
 
   const act = {
@@ -1041,7 +1045,7 @@
   });
   app.addEventListener('input', (e) => {
     const t = e.target;
-    if (t.name === 'target') setup.target = Number(t.value);
+    if (t.name === 'target') { setup.target = Number(t.value); app.querySelector('#target-hint').textContent = cardHint(); }
     else if (t.name === 'me') me.name = t.value;
     else if (t.name === 'code') return;
     else if (t.name === 'dice') { setup.own = t.value === 'own'; fitNames(); render(); }

@@ -127,6 +127,7 @@ legend, .goal label { font-weight: 600; padding: 0; }
 .link:disabled { color: #63757b; text-decoration: none; }
 a.link { display: inline-flex; align-items: center; }
 .hint { margin-top: 10px; font-size: .9375rem; }
+#target-hint { margin: 0 0 18px; }
 .keys { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .key { min-height: 48px; padding: 0; border: 1px solid #7d8f94; border-radius: 12px; background: var(--paper); font-size: 1.25rem; font-weight: 600; }
 .key:disabled { color: #63757b; border-color: var(--line); background: none; }

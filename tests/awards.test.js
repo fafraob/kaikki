@@ -27,8 +27,8 @@ test('awards: ratings stay within their level', () => {
   }
 });
 
-test('awards: short games and late counting do not earn "without" cards', () => {
-  assert.equal(Awards.of(won({ turns: 4, lost: 0, busts: 0 }, { target: 1000, scores: [1050, 500] })).id, 'winner');
+test('awards: cards only for 6,000 points, and late counting does not earn "without" cards', () => {
+  for (const target of [1000, 5500, 6500, 10000]) assert.equal(Awards.of(won({ best: 5200 }, { target, scores: [target + 50, 500] })), null);
   assert.equal(Awards.of(won({ turns: 5, lost: 0, busts: 0, late: true })).id, 'winner');
   const old = won({}); delete old.stats;
   assert.equal(Awards.of(old).id, 'winner');
