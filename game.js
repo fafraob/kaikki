@@ -205,6 +205,11 @@
     if (canFail(s)) end(s, 'none', 0, turnPoints(s));
   }
 
+  // The player is not there: the turn ends without points.
+  function skip(s) {
+    if (s.phase !== 'ended' && s.phase !== 'over') end(s, 'skip', 0, turnPoints(s));
+  }
+
   const canWin = (s) => s.phase === 'enter' && !s.cards;
 
   // Cards on another device: the writer notes completed Tides, 0 to 2.
@@ -351,6 +356,6 @@
 
   return {
     randomInt, detachCards, DEFAULT_TARGET, DICE, MAX_PLAYERS, CARDS, newDeck, newGame, scoreDice, dieScores, canToggle, toggle,
-    canStopWith, canClearWith, canKaikki, kaikki, canBankOwn, bankOwn, canFail, fail, canWin, cycleTides, winWithMidsummer, completesSix, turnPoints, leaders, draw, canRoll, roll, clearSix, canBank, bank, next,
+    canStopWith, canClearWith, canKaikki, kaikki, canBankOwn, bankOwn, canFail, fail, skip, canWin, cycleTides, winWithMidsummer, completesSix, turnPoints, leaders, draw, canRoll, roll, clearSix, canBank, bank, next,
   };
 });

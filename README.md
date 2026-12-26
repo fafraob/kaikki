@@ -54,7 +54,8 @@ Had her last roll been 3 and 4, nothing would have scored and all of it would ha
 
 ## Ways to play
 
-- **On-screen dice:** pass one phone, tablet or laptop around.
+- **On-screen dice, one device:** pass one phone, tablet or laptop around.
+- **On-screen dice, everyone on their own phone:** the others join with a QR code or a six-character code. You roll on your own phone, and everyone sees every roll live.
 - **Your own dice:** roll at the table and type in the points. The app adds the bonuses.
 - **Your own dice and two devices:** one shows the cards and scores, the other is for the score keeper.
 
@@ -72,6 +73,7 @@ Plain HTML, CSS and JavaScript, with no build step.
 | `game.js` | Rules and game state |
 | `art.js` | Card and dice drawings |
 | `app.js` | Screen and input |
-| `link.js` | Connection between score keeper and deck |
+| `link.js` | Direct connection between devices |
+| `room.js` | What the host sends to the other phones, and the checks on it |
 | `style.css` | Look and layout |
 | `vendor/` | PeerJS 1.5.5 and qrcode-generator 2.0.4, both MIT licensed |

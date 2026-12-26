@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Kaikki, a push-your-luck dice game</title>
-  <meta name="description" content="A free dice and card game for 2 to 10 players on one shared device.">
+  <meta name="description" content="A free dice and card game for 2 to 10 players, on one shared device or everyone on their own phone.">
   <meta name="theme-color" content="#e6ebe9">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div id="app"><noscript>Kaikki needs JavaScript to run.</noscript></div>
@@ -24,6 +24,9 @@
     </ol>
     <p>Setting aside all six dice is a <strong>Kaikki</strong>, Finnish for “all”. You can then bank, or draw another card and risk what you have.</p>
     <p>After you bank, the next player’s card comes up by itself. “Undo” takes back the last step, even after the turn has moved on. It can’t take back an on-screen roll.</p>
+    <h3>Everyone on their own phone</h3>
+    <p>Choose “One each” under Phones. The others scan the code and type their name. When it’s your turn, you roll on your own phone, and everyone sees the card, the dice and the scores.</p>
+    <p>Kaikki has to stay open on the phone that started the game. If someone’s phone is gone, that phone can play or skip their turn. They get their place back when they open the page again.</p>
     <h3>With your own dice</h3>
     <p>Play each card at the table, then type in what your dice scored on it, without the bonus.</p>
     <ul>
@@ -45,7 +48,7 @@
     <table id="card-list"></table>
     <h3>About this site</h3>
     <p>A free hobby project for family and friends. Names and scores are saved only in this browser. There are no cookies, ads or tracking. The site is hosted on GitHub Pages, which logs visitors’ IP addresses for security.</p>
-    <p>If you connect a second device, the free PeerJS service introduces the two devices to each other and sees their IP addresses and the connection code. Names and scores go from device to device, encrypted. If a direct path is blocked, PeerJS passes the encrypted data on.</p>
+    <p>If you connect other devices, the free PeerJS service introduces them to each other and sees their IP addresses and the connection code. Names and scores go from device to device, encrypted. If a direct path is blocked, PeerJS passes the encrypted data on.</p>
     <h3>Legal notice</h3>
     <p>Media owner and publisher: Fabio Francisco Oberweger, Vienna, Austria. A private, non-commercial website offering a free dice game.</p>
     <form method="dialog"><button class="btn primary">Close</button></form>
@@ -53,7 +56,7 @@
 
   <dialog id="link" aria-labelledby="link-title">
     <h2 id="link-title">Connect the card deck</h2>
-    <p>Scan this with the second device, or open Kaikki there, tap “Use as card deck” and enter the code.</p>
+    <p id="link-text"></p>
     <p id="link-local" class="hint" hidden>This copy of Kaikki is open from this computer only. A second window here can join with the code. To use another device, open the page through this computer’s network address.</p>
     <div id="link-qr"></div>
     <p id="link-code"></p>
@@ -67,7 +70,7 @@
   <dialog id="join" aria-labelledby="join-title">
     <h2 id="join-title">Use as card deck</h2>
     <form id="join-form">
-      <label for="join-code">Code from the score keeper’s device</label>
+      <label for="join-code" id="join-label">Code from the score keeper’s device</label>
       <input id="join-code" name="code" required maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <div class="row">
         <button type="button" class="btn" id="join-alone">Use without connecting</button>
@@ -86,9 +89,10 @@
     </form>
   </dialog>
 
-  <script src="game.js?v=5"></script>
-  <script src="art.js?v=5"></script>
-  <script src="link.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="game.js?v=6"></script>
+  <script src="art.js?v=6"></script>
+  <script src="room.js?v=6"></script>
+  <script src="link.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

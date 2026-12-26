@@ -7,8 +7,9 @@
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
-  const VERSION = 5; // raise together with ?v= in index.html, so that no device mixes old and new files
+  const VERSION = 6; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
+  const ME = 'kaikki.me';
   const STAY = ['snow', 'bust', 'lights']; // results that stay on screen until someone taps Next; with own dice only snow does
 
   const CARD_TEXT = {
@@ -34,9 +35,11 @@
     del(key) { try { localStorage.removeItem(key); } catch { /* same */ } },
   };
 
-  const saved = store.get(SAVE);
+  // This phone has joined a game that runs on another one (#play=CODE). It never touches the games saved here.
+  const guest = /^#play=[a-z0-9]{6}$/i.test(location.hash);
+  const saved = guest ? null : store.get(SAVE);
   let game = saved && saved.version >= 2 ? upgrade(saved) : null;
-  const setup = { names: ['', ''], target: K.DEFAULT_TARGET, own: false, cards: true, ...store.get(SETUP) };
+  const setup = { names: ['', ''], target: K.DEFAULT_TARGET, own: false, cards: true, phones: false, ...store.get(SETUP) }; // a name is text, or { name, id } for a joined phone
   // Steps that can be undone. On-screen games forget them at each roll, so nobody can take back a roll.
   let history = ((game && store.get(HISTORY)) || []).filter((h) => h.game).map((h) => ({ ...h, game: upgrade(h.game) }));
   let entry = ''; // own dice: the total being typed
@@ -44,6 +47,14 @@
   let link = null; // connection between score keeper and deck screens
   let linkStatus = '';
   let remote = null; // on a connected deck screen: what the score keeper last sent
+  // Everyone on their own phone. On the host: which phone is at the end of each connection.
+  const phones = new Map(); // connection -> the phone's secret id
+  let helping = -1; // the player without a connection whom the host is playing for
+  let rev = Date.now(); // names a moment of the game, so that a late tap cannot act on a later one
+  let did = ''; // the last move
+  // On a joined phone: who I am, and what the host last sent
+  const me = guest ? { id: letters(20), name: '', ...store.get(ME) } : null;
+  let room = null, renaming = false;
   let turnChanged = -1000; // when the screen last changed under the player's finger
   let animate = ''; // 'roll' or 'card', for one render only
 
@@ -73,13 +84,35 @@
   const STATUS = {
     connecting: 'Connecting…', waiting: 'Waiting for the deck', missing: 'Looking for the score keeper…',
     offline: 'No connection. Trying again…', on: 'Connected',
-    version: 'Different versions. Reload this page on both devices.',
+    version: 'Different versions. Reload this page on all devices.',
   };
   // The score keeper's game is linked to a deck screen, and that screen is there right now
   const linked = () => Boolean(game && game.remote && linkStatus === 'on');
 
-  const topbar = () => `<header class="top"><h1>Kaikki</h1><nav>
+  const usesPhones = () => (guest ? true : game ? Boolean(game.phones) : setup.phones && !setup.own);
+  const inLobby = () => !guest && !isDeck() && !game && usesPhones();
+  const isAway = (i) => {
+    const p = game.players[i];
+    return guest ? p.away : Boolean(p.id) && ![...phones.values()].includes(p.id);
+  };
+  // May this device play the current turn?
+  function mayAct() {
+    if (!game.phones) return true;
+    const i = game.current;
+    if (guest) return i === room.you && linkStatus === 'on';
+    return !game.players[i].id || (isAway(i) && (helping === i || game.phase === 'ended'));
+  }
+  // A step can be taken back by whoever made it, and by the host if that phone is gone
+  const lastActor = () => (history.length ? history[history.length - 1].game.current : -1);
+  function mayUndo() {
+    if (guest) return room.undo && linkStatus === 'on';
+    return history.length > 0 && (!game.phones || !game.players[lastActor()].id || isAway(lastActor()));
+  }
+
+  const topbar = () => guest ? `<header class="top"><h1>Kaikki</h1><nav>
+    <button class="link" data-act="rules">Rules</button><button class="link" data-act="quit">Leave</button></nav></header>` : `<header class="top"><h1>Kaikki</h1><nav>
     ${game && game.remote ? `<button class="link ${linked() ? 'on' : 'off'}" data-act="showLink" aria-label="Card deck: ${STATUS[linkStatus] || ''}">Deck</button>` : ''}
+    ${game && game.phones ? `<button class="link ${game.players.some((p, i) => isAway(i)) ? 'off' : 'on'}" data-act="showLink" aria-label="Phones: show the code">Phones</button>` : ''}
     <button class="link" data-act="rules">Rules</button>
     ${game ? '<button class="link" data-act="leave">New game</button>' : ''}</nav></header>`;
 
@@ -87,23 +120,30 @@
   const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
 
   function setupView() {
-    const { names, target, own, cards } = setup;
+    const { names, target, own, cards } = setup, lobby = usesPhones();
+    const removable = (n) => (n.id ? true : lobby ? names.filter((x) => !x.id).length > 1 : names.length > 2);
     const choice = (name, value, on, title, text) => `<label class="choice"><input type="radio" name="${name}" value="${value}" data-key="${name}-${value}" ${on ? 'checked' : ''}><span><b>${title}</b>${text}</span></label>`;
     return `${topbar()}<main class="setup">
       <div class="setup-art">${Art.card({ type: 'midsummer' })}</div>
       <form id="players">
         <h2>Who’s playing?</h2>
-        <p>Add 2 to 10 players. Drag the handles to change the turn order.</p>
+        <p class="hint">Has someone already started a game? <button type="button" class="link" data-act="joinGame">Join with a code</button></p>
+        <p>${lobby ? 'Type your own name. Players without a phone can play on this one.' : 'Add 2 to 10 players.'} Drag the handles to change the turn order.</p>
         <ul>${names.map((n, i) => `<li class="player">
           <button type="button" class="icon grip" data-i="${i}" data-key="grip-${i}" aria-label="Move player ${i + 1}, use the up and down arrow keys">${GRIP}</button>
-          <input data-key="name-${i}" data-i="${i}" value="${esc(n)}" maxlength="16" aria-label="Player ${i + 1}" placeholder="Player ${i + 1}" autocomplete="off" enterkeyhint="next">
-          ${names.length > 2 ? `<button type="button" class="icon" data-act="remove" data-i="${i}" aria-label="Remove player ${i + 1}">${CROSS}</button>` : ''}
+          ${n.id ? `<span class="guest">${esc(n.name)}<small>${[...phones.values()].includes(n.id) ? 'On their phone' : 'Not connected'}</small></span>` : `<input data-key="name-${i}" data-i="${i}" value="${esc(n)}" maxlength="16" aria-label="Player ${i + 1}" placeholder="Player ${i + 1}" autocomplete="off" enterkeyhint="next">`}
+          ${removable(n) ? `<button type="button" class="icon" data-act="remove" data-i="${i}" aria-label="Remove player ${i + 1}">${CROSS}</button>` : ''}
         </li>`).join('')}</ul>
-        <button type="button" class="link" data-act="addPlayer" data-key="add" ${names.length >= K.MAX_PLAYERS ? 'disabled' : ''}>Add player</button>
+        <button type="button" class="link" data-act="addPlayer" data-key="add" ${names.length >= K.MAX_PLAYERS ? 'disabled' : ''}>${lobby ? 'Add player without a phone' : 'Add player'}</button>
         <fieldset><legend>Dice</legend><div class="choices">
           ${choice('dice', 'screen', !own, 'On screen', 'Kaikki rolls for you')}
           ${choice('dice', 'own', own, 'Your own', 'Roll real dice, type in the points')}
         </div></fieldset>
+        ${own ? '' : `<fieldset><legend>Phones</legend><div class="choices">
+          ${choice('phones', 'one', !lobby, 'Share this one', 'Pass it around')}
+          ${choice('phones', 'each', lobby, 'One each', 'The others join with a code')}
+        </div></fieldset>`}
+        ${lobby ? inviteView() : ''}
         ${own ? `<fieldset><legend>Cards</legend><div class="choices">
           ${choice('cards', 'here', cards, 'This device', 'Cards and scores together')}
           ${choice('cards', 'away', !cards, 'Second device', 'This one only keeps score')}
@@ -113,9 +153,45 @@
           <input id="target" name="target" type="number" inputmode="numeric" min="500" max="50000" step="50" required value="${target}">
           <button type="button" class="icon" data-act="more" aria-label="500 more points"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
         </div></div>
-        <button class="btn primary wide">Start game</button>
+        <button class="btn primary wide" data-key="start" ${names.length < 2 ? 'disabled' : ''}>${names.length < 2 ? 'Waiting for players' : 'Start game'}</button>
         <p class="hint">Keeping score on another device? <button type="button" class="link" data-act="join">Use as card deck</button></p>
       </form></main>`;
+  }
+
+  // Host, before the game: how the other phones get in
+  function inviteView() {
+    return `<section class="invite" aria-label="Invite the other phones">
+      ${isLocal() ? '<p class="hint">This copy of Kaikki is open from this computer only. To let phones join, open the page through its web address.</p>' : `<div class="qr">${qrCode(joinUrl())}</div>`}
+      <p>Scan this with the other phones, or tap “Join with a code” there:</p>
+      <p class="code">${spaced(setup.code)}</p>
+      <p id="joined" role="status">${joinedText()}</p></section>`;
+  }
+  function joinedText() {
+    const joined = setup.names.filter((n) => n.id).map((n) => esc(n.name));
+    if (linkStatus !== 'on' && linkStatus !== 'waiting') return STATUS[linkStatus] || '';
+    return joined.length ? `Joined: ${joined.join(', ')}` : 'Nobody has joined yet.';
+  }
+
+  // Joined phone, before the game
+  function guestLobbyView() {
+    const seated = room && room.you >= 0;
+    const art = `<div class="setup-art">${Art.card({ type: 'midsummer' })}</div>`;
+    if (!room || linkStatus !== 'on') {
+      return `${topbar()}<main class="setup">${art}<div><h2>${STATUS[linkStatus] || 'Connecting…'}</h2>
+        <p>Code ${spaced(playCode())}. Kaikki has to stay open on the phone that started the game.</p>
+        <button class="btn wide gap" data-act="joinGame">Change code</button></div></main>`;
+    }
+    const players = `<ol class="ranking">${room.names.map((n, i) => `<li class="${i === room.you ? 'win' : ''}"><span>${esc(n)}</span>${i === room.you ? '<b>You</b>' : ''}</li>`).join('')}</ol>`;
+    if (seated && !renaming) {
+      return `${topbar()}<main class="setup">${art}<div><h2>You’re in, ${esc(room.names[room.you])}!</h2>
+        <p>The game starts when the host taps “Start game”. First to ${fmt(room.target)} wins.</p>${players}
+        <button class="link" data-act="rename">Change name</button></div></main>`;
+    }
+    const full = !seated && room.names.length >= K.MAX_PLAYERS;
+    return `${topbar()}<main class="setup">${art}<form id="seat"><h2>What’s your name?</h2>
+      <ul><li class="player"><input class="first" data-key="me" name="me" value="${esc(me.name)}" maxlength="16" required aria-label="Your name" placeholder="Your name" autocomplete="off" enterkeyhint="done"></li></ul>
+      <button class="btn primary wide" ${full ? 'disabled' : ''}>${full ? 'This game is full' : 'Join the game'}</button>
+      <h3>Already in</h3>${players}</form></main>`;
   }
 
   // Points of the running turn: collected, but not banked yet
@@ -131,7 +207,7 @@
   function scoresView(s, extra) {
     return `<ol class="scores" aria-label="Scores">${s.players.map((p, i) => `
       <li class="${i === s.current ? 'now' : ''}" ${i === s.current ? 'aria-current="true"' : ''}>
-        <span class="name">${esc(p.name)}</span><em>${i === s.current && extra ? `+${fmt(extra)}` : ''}</em><span class="pts">${fmt(p.score)}</span>
+        <span class="name ${game && game.phones && isAway(i) ? 'away' : ''}">${esc(p.name)}</span><em>${i === s.current && extra ? `+${fmt(extra)}` : ''}</em><span class="pts">${fmt(p.score)}</span>
         <span class="bar"><i style="width:${Math.min(100, (p.score / s.target) * 100)}%"></i>${i === s.current && extra ? `<u style="width:${Math.min(100, (extra / s.target) * 100)}%"></u>` : ''}</span>
       </li>`).join('')}</ol>`;
   }
@@ -169,6 +245,7 @@
       case 'banked': return `${who} banks ${fmt(r.gained)}.${hit}`;
       case 'lights': return `The lights fade. ${who} keeps ${fmt(r.gained)}.${hit}`;
       case 'snow': return `${who} is snowed in.${lost}`;
+      case 'skip': return `${who} is skipped.${lost}`;
       case 'bust': return `Nothing scores for ${who}.${lost}`;
       default: return r.lost ? `${who} loses the ${fmt(r.lost)} from this turn.` : `${who} gets no points.`;
     }
@@ -183,6 +260,11 @@
 
   function message() {
     const s = game, who = s.players[s.current].name;
+    if (s.phones && (s.phase === 'roll' || s.phase === 'select')) {
+      if (guest && linkStatus !== 'on') return 'Connection lost. Trying again…';
+      if (!mayAct()) return isAway(s.current) ? `${who}’s phone is not connected.` : s.phase === 'select' ? `${who} is choosing dice.` : `${who} is about to roll.`;
+      if (s.phase === 'roll' && !s.cleared) return `Your turn, ${who}. Roll the dice.`;
+    }
     switch (s.phase) {
       case 'enter': {
         const lead = s.tides ? K.leaders(s).map((i) => s.players[i].name) : [];
@@ -228,10 +310,10 @@
     return `<div class="dice ${animate === 'roll' ? 'rolling' : ''}" role="group" aria-label="Rolled dice">${s.roll.map((v, i) =>
       s.selected.includes(i) ? '<span class="die blank"></span>'
         : `<button class="die" data-act="toggle" data-i="${i}" data-key="die-${i}" style="--i:${i}"
-        aria-label="Set aside ${v}" ${K.canToggle(s, i) ? '' : 'disabled'}>${Art.die(v)}</button>`).join('')}</div>`;
+        aria-label="Set aside ${v}" ${K.canToggle(s, i) && mayAct() ? '' : 'disabled'}>${Art.die(v)}</button>`).join('')}</div>`;
   }
 
-  const undoButton = () => (history.length ? '<button type="button" class="link" data-act="undo" data-key="undo">Undo</button>' : '');
+  const undoButton = () => (mayUndo() ? '<button type="button" class="link" data-act="undo" data-key="undo">Undo</button>' : '');
 
   // Own dice: number keys for the turn's total
   function keypadView() {
@@ -270,7 +352,7 @@
     const slots = [
       ...s.kept.map((v) => `<span class="die kept" role="img" aria-label="${v}, locked">${Art.die(v)}</span>`),
       ...s.selected.map((i) => `<button class="die on" data-act="toggle" data-i="${i}" data-key="die-${i}"
-        aria-label="Put back ${s.roll[i]}" ${K.canToggle(s, i) ? '' : 'disabled'}>${Art.die(s.roll[i])}</button>`),
+        aria-label="Put back ${s.roll[i]}" ${K.canToggle(s, i) && mayAct() ? '' : 'disabled'}>${Art.die(s.roll[i])}</button>`),
     ];
     while (slots.length < K.DICE) slots.push('<span class="die blank"></span>');
     return `<div class="tray" role="group" aria-label="Set aside"><div class="tray-top"><span>Set aside</span>${undoButton()}</div><div class="dice">${slots.join('')}</div></div>`;
@@ -283,6 +365,12 @@
     const btn = (act, label, primary, off) =>
       `<button class="btn ${primary ? 'primary' : ''}" data-act="${act}" data-key="${primary ? 'main' : act}" ${off ? 'disabled' : ''}>${label}</button>`;
     const pts = fmt(K.turnPoints(s));
+    if (!mayAct()) {
+      const who = esc(s.players[s.current].name);
+      if (guest && linkStatus !== 'on') return `<p class="wait">${STATUS[linkStatus] || ''}</p>`;
+      if (!guest && isAway(s.current)) return btn('skip', 'Skip turn') + btn('help', `Play for ${who}`, true);
+      return `<p class="wait">${isAway(s.current) ? `Waiting for ${who}. The host can step in.` : `${who}’s turn`}</p>`;
+    }
     if (s.phase === 'enter') {
       const card = s.card && s.card.type;
       const bank = btn('enter', canBankNow() && pending() ? `Bank ${fmt(pending())}` : card === 'lights' && !entry ? 'No points' : 'Bank', true, !canBankNow());
@@ -328,8 +416,8 @@
       <div><h2>${esc(title)}</h2>
         ${s.result.type === 'midsummer' ? '<p>Two Kaikkis in a row on the Midsummer card.</p>' : `<p>First to ${fmt(s.target)}, with ${fmt(s.result.gained)} points in the last turn.</p>`}
         <ol class="ranking">${order.map((p) => `<li class="${p.win ? 'win' : ''}"><span>${esc(p.name)}</span><b>${fmt(p.score)}</b></li>`).join('')}</ol>
-        ${history.length ? `<p>${undoButton()}</p>` : ''}
-        <div class="row"><button class="btn" data-act="setup">Change players</button><button class="btn primary" data-act="again">Play again</button></div>
+        ${mayUndo() ? `<p>${undoButton()}</p>` : ''}
+        ${guest ? `<p>${linkStatus === 'on' ? 'The host can start another game.' : STATUS[linkStatus] || ''}</p>` : '<div class="row"><button class="btn" data-act="setup">Change players</button><button class="btn primary" data-act="again">Play again</button></div>'}
       </div></main>`;
   }
 
@@ -342,6 +430,7 @@
     document.body.dataset.card = card && SPECIAL.includes(card.type) ? card.type : '';
     document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).backgroundColor;
   }
+  const playCode = () => location.hash.slice(6).toUpperCase();
   const deckCode = () => (/^#deck=([a-z0-9]{6})$/i.exec(location.hash) || ['', ''])[1].toUpperCase();
   function deckView() {
     if (deckCode()) return linkedDeckView();
@@ -370,6 +459,7 @@
   // so that the deck knows when a new card is up.
   let sent = '';
   function share(force) {
+    if (inLobby() || (game && game.phones)) return shareRoom(force);
     if (!link || !game || !game.remote || isDeck()) return;
     const s = game, over = s.phase === 'over', who = s.players[s.current].name;
     const state = {
@@ -385,6 +475,97 @@
     if (text === sent && !force) return;
     sent = text;
     link.send(state);
+  }
+
+  // Host: every phone gets the same game, plus which player it is and whether it may undo
+  const sentTo = new WeakMap();
+  function shareRoom(force, only) {
+    if (guest || !link || isDeck()) return;
+    const seats = game ? game.players : setup.names;
+    const common = {
+      type: 'room', v: VERSION, rev, did, target: game ? game.target : setup.target,
+      names: seats.map((p, i) => (typeof p === 'string' ? p.trim() || `Player ${i + 1}` : p.name)),
+      game: game && Room.pack(game, isAway), card: game ? game.deck.length : 0,
+    };
+    for (const conn of link.connections()) {
+      if (!phones.has(conn) || (only && conn !== only)) continue;
+      const id = phones.get(conn), you = id ? seats.findIndex((p) => p.id === id) : -1;
+      const state = { ...common, you, undo: Boolean(game && history.length && you >= 0 && lastActor() === you) };
+      const text = JSON.stringify(state);
+      if (!force && sentTo.get(conn) === text) continue;
+      sentTo.set(conn, text);
+      link.send(state, conn);
+    }
+  }
+
+  // Host: a message from a phone. Everything in it is checked, since anyone with the code can send it.
+  function fromPhone(m, conn) {
+    if (!usesPhones()) return;
+    if (m.type === 'hello') {
+      const id = Room.isId(m.id) ? m.id : '';
+      phones.set(conn, id);
+      if (game && id && game.players[game.current].id === id) helping = -1; // back again: their turn is theirs
+      shareRoom(true, conn);
+      return renderSoon();
+    }
+    const id = phones.get(conn);
+    if (!id || m.v !== VERSION) return;
+    if (m.type === 'join' && !game) {
+      const name = freeName(Room.cleanName(m.name), id), i = setup.names.findIndex((n) => n.id === id);
+      if (!name) return;
+      if (i >= 0) setup.names[i] = { name, id };
+      else if (setup.names.length < K.MAX_PLAYERS) setup.names.push({ name, id });
+      store.set(SETUP, setup);
+      return renderSoon();
+    }
+    if (m.type === 'leave' && !game) {
+      setup.names = setup.names.filter((n) => n.id !== id);
+      store.set(SETUP, setup);
+      return renderSoon();
+    }
+    if (m.type !== 'move' || !game || !Room.MOVES.includes(m.name)) return;
+    const you = game.players.findIndex((p) => p.id === id);
+    const allowed = m.name === 'undo' ? history.length && lastActor() === you : game.current === you;
+    if (you < 0 || !allowed || m.rev !== rev) return shareRoom(true, conn);
+    if (m.name === 'toggle') { // says which way, so that a double tap does not put the die back
+      if (!Number.isInteger(m.i) || !(m.i in game.roll) || game.selected.includes(m.i) === m.on) return;
+    }
+    if (m.name === 'next') { if (game.phase === 'ended') nextTurn(); } else makeMove(m.name, m.i);
+  }
+  // Two players with the same name would be hard to tell apart
+  function freeName(name, id) {
+    const taken = (t) => setup.names.some((n) => n.id !== id && (n.id ? n.name : n).trim().toLowerCase() === t.toLowerCase());
+    if (!name || !taken(name)) return name;
+    let n = 2;
+    while (taken(`${name.slice(0, 13)} ${n}`)) n++;
+    return `${name.slice(0, 13)} ${n}`;
+  }
+
+  // Joined phone: the host's game has changed
+  function fromHost(m) {
+    if (m.type === 'state') { location.hash = `deck=${playCode()}`; return; } // a code for a card deck
+    if (m.type !== 'room') return;
+    if (m.v !== VERSION) { room = game = null; linkStatus = 'version'; return render(); }
+    const next = m.game ? Room.unpack(m.game) : null;
+    if (m.game && !next) return;
+    const before = room, wasMine = game && game.phase !== 'over' && room.you === game.current;
+    room = {
+      rev: m.rev, card: m.card, undo: m.undo === true, you: Number.isInteger(m.you) ? m.you : -1,
+      target: Number(m.target) || K.DEFAULT_TARGET,
+      names: (Array.isArray(m.names) ? m.names : []).slice(0, K.MAX_PLAYERS).map((n) => String(n).slice(0, 16)),
+    };
+    const newCard = next && (!game || before.card !== m.card || game.current !== next.current);
+    if (newCard) animate = 'card';
+    else if (next && before.rev !== m.rev && (m.did === 'roll' || m.did === 'rollAll')) animate = 'roll';
+    if (game && next && game.current !== next.current) turnChanged = performance.now();
+    game = next;
+    linkStatus = 'on';
+    if (game && game.phase !== 'over' && room.you === game.current && !wasMine && navigator.vibrate) navigator.vibrate(120);
+    renderSoon();
+  }
+  function ask(name, i) {
+    const on = name === 'toggle' ? !game.selected.includes(Number(i)) : undefined;
+    link.send({ type: 'move', v: VERSION, rev: room.rev, name, i: i === undefined ? undefined : Number(i), on });
   }
 
   // Deck screen: keep only well-formed values, since they come from another device
@@ -403,27 +584,36 @@
   // Open, keep or close the connection to match what this device is doing
   let linkKey = '';
   function updateLink() {
-    const code = isDeck() ? deckCode() : game && game.remote ? setup.code : '';
-    const key = code && `${isDeck() ? 'deck' : 'host'} ${code}`;
+    if (inLobby() && !setup.code) setup.code = letters(6);
+    const code = guest ? playCode() : isDeck() ? deckCode() : inLobby() || (game && (game.remote || game.phones)) ? setup.code : '';
+    const key = code && `${guest ? 'guest' : isDeck() ? 'deck' : 'host'} ${code}`;
     if (key === linkKey) return;
     if (link) link.stop();
     linkKey = key;
     link = remote = null;
+    phones.clear();
     linkStatus = '';
     if (!key) return;
-    const host = !isDeck();
+    const host = !isDeck() && !guest;
     link = Link.open({
       host, code,
-      onJoin: () => { if (host) share(true); },
+      onJoin: (conn) => {
+        if (!host) link.send({ type: 'hello', v: VERSION, id: guest ? me.id : '' });
+        else if (!usesPhones()) share(true); // phones say hello first
+      },
+      onLeave: (conn) => { if (phones.delete(conn)) renderSoon(); },
       onStatus: (status) => {
         linkStatus = status;
-        if (status === 'on' && linkDialog.open) linkDialog.close();
+        if (status === 'on' && linkDialog.open && !usesPhones()) linkDialog.close();
         showStatus();
-        render();
+        renderSoon();
       },
-      onMessage: (m) => {
-        const state = !host && m.type === 'state' && readState(m);
-        if (!host && m.type === 'state' && m.v !== VERSION) { remote = null; linkStatus = 'version'; render(); return; }
+      onMessage: (m, conn) => {
+        if (host) return fromPhone(m, conn);
+        if (guest) return fromHost(m);
+        if (m.type === 'room') { location.hash = `play=${deckCode()}`; return; } // a code for a whole game
+        const state = m.type === 'state' && readState(m);
+        if (m.type === 'state' && m.v !== VERSION) { remote = null; linkStatus = 'version'; render(); return; }
         if (!state) return;
         linkStatus = 'on';
         if (!remote || remote.id !== state.id) animate = 'card';
@@ -435,11 +625,30 @@
 
   const linkDialog = document.getElementById('link');
   const joinDialog = document.getElementById('join');
-  const showStatus = () => { document.getElementById('link-status').textContent = STATUS[linkStatus] || ''; };
+  const showStatus = () => {
+    const away = game && game.phones ? game.players.filter((p, i) => isAway(i)).map((p) => p.name) : [];
+    document.getElementById('link-status').textContent = !game || !game.phones || (linkStatus !== 'on' && linkStatus !== 'waiting') ? STATUS[linkStatus] || ''
+      : away.length ? `Not connected: ${away.join(', ')}` : 'Everyone is connected';
+  };
+  const isLocal = () => location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname);
+  const joinUrl = () => `${location.href.split('#')[0]}#${usesPhones() ? 'play' : 'deck'}=${setup.code}`;
+  const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
+  const drawn = {}; // QR codes by address
+  function qrCode(url) {
+    if (drawn[url] === undefined) {
+      drawn[url] = '';
+      Link.qr(url).then((svg) => { drawn[url] = svg; renderSoon(); }, () => { delete drawn[url]; });
+    }
+    return drawn[url];
+  }
   function showLink() {
-    const url = `${location.href.split('#')[0]}#deck=${setup.code}`;
-    const local = location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname);
-    document.getElementById('link-code').textContent = `${setup.code.slice(0, 3)} ${setup.code.slice(3)}`;
+    const url = joinUrl(), local = isLocal(), all = usesPhones();
+    document.getElementById('link-title').textContent = all ? 'Connect the phones' : 'Connect the card deck';
+    document.getElementById('link-text').textContent = all
+      ? 'Lost your place? Scan this again with the same phone, or open Kaikki there, tap “Join with a code” and enter it. New people can watch.'
+      : 'Scan this with the second device, or open Kaikki there, tap “Use as card deck” and enter the code.';
+    document.getElementById('unlink').hidden = all;
+    document.getElementById('link-code').textContent = spaced(setup.code);
     document.getElementById('link-local').hidden = !local;
     const box = document.getElementById('link-qr');
     box.hidden = local; // another device could not open this address
@@ -447,9 +656,9 @@
     showStatus();
     linkDialog.showModal();
   }
-  function newCode() {
-    const letters = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // none that look alike
-    return Array.from({ length: 6 }, () => letters[K.randomInt(letters.length)]).join('');
+  function letters(n) {
+    const all = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // none that look alike
+    return Array.from({ length: n }, () => all[K.randomInt(all.length)]).join('');
   }
 
   function shuffleDeck() {
@@ -477,14 +686,35 @@
     } catch { /* not allowed, for example on low battery */ }
   }
 
+  // News from another device must not take away the button under a finger, or the keyboard while typing
+  let pressed = false, waiting = false;
+  const typing = () => Boolean(document.activeElement && document.activeElement.matches('#app input:not([type=radio])'));
+  function renderSoon() {
+    if (!pressed && !typing()) return render();
+    waiting = true;
+    updateLink();
+    share();
+    const joined = document.getElementById('joined');
+    if (joined) joined.innerHTML = joinedText();
+  }
+  function release() {
+    pressed = false;
+    if (waiting && !typing()) render();
+  }
+  addEventListener('pointerdown', () => { pressed = true; }, true);
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => setTimeout(release, 60), true); // after the click
+  addEventListener('focusout', () => setTimeout(release, 60));
+
   function render() {
+    waiting = false;
     updateLink();
     const key = document.activeElement && document.activeElement.dataset.key;
     const strip = app.querySelector('.scores');
     const scroll = strip ? strip.scrollLeft : 0;
     setTheme();
-    app.innerHTML = isDeck() ? deckView() : !game ? setupView() : game.phase === 'over' ? overView() : gameView();
+    app.innerHTML = isDeck() ? deckView() : guest && !game ? guestLobbyView() : !game ? setupView() : game.phase === 'over' ? overView() : gameView();
     animate = '';
+    if (linkDialog.open) showStatus();
     if (key) {
       const el = app.querySelector(`[data-key="${key}"]:not(:disabled)`);
       if (el) el.focus({ preventScroll: true });
@@ -514,15 +744,23 @@
     K.next(game);
     entry = '';
     animate = 'card';
+    helping = -1;
+    rev++;
+    did = 'next';
     turnChanged = performance.now();
     store.set(SAVE, game);
     render();
   }
 
   function start(list) {
-    game = K.newGame(list, { target: setup.target, own: setup.own });
+    game = K.newGame(list.map((n) => (n.id ? n.name : n)), { target: setup.target, own: setup.own });
+    game.phones = usesPhonesSetup();
+    if (game.phones) list.forEach((n, i) => { if (n.id) game.players[i].id = n.id; });
+    helping = -1;
+    rev++;
+    did = 'next';
     game.remote = setup.own && !setup.cards; // cards show on a second device while it is connected
-    if (game.remote && !setup.code) setup.code = newCode();
+    if (game.remote && !setup.code) setup.code = letters(6);
     clearHistory();
     setup.names = list;
     store.set(SETUP, setup);
@@ -532,9 +770,13 @@
     scrollTo(0, 0);
     if (game.remote && !linked()) showLink();
   }
+  const usesPhonesSetup = () => setup.phones && !setup.own;
+  const seats = () => game.players.map((p) => (p.id ? { name: p.name, id: p.id } : p.name));
   function leave() {
-    setup.names = game.players.map((p) => p.name);
+    setup.names = seats();
     game = null;
+    rev++;
+    store.set(SETUP, setup);
     clearHistory();
     store.del(SAVE);
     render();
@@ -558,18 +800,26 @@
     rules: () => document.getElementById('rules').showModal(),
     leave: () => (game.phase === 'over' ? leave() : document.getElementById('confirm-new').showModal()),
     setup: leave,
-    again: () => start(game.players.map((p) => p.name)),
+    again: () => start(seats()),
     addPlayer: () => { setup.names.push(''); render(); app.querySelector(`[data-key="name-${setup.names.length - 1}"]`).focus(); },
-    remove: (i) => { setup.names.splice(i, 1); render(); },
+    remove: (i) => { setup.names.splice(i, 1); store.set(SETUP, setup); render(); },
+    help: () => { helping = game.current; render(); },
+    rename: () => { renaming = true; render(); app.querySelector('[data-key=me]').focus(); },
+    quit: () => {
+      if (link && !game) link.send({ type: 'leave', v: VERSION });
+      setTimeout(() => { location.hash = ''; }, link && !game ? 200 : 0); // let the message out first
+    },
     less: () => stepTarget(-500),
     more: () => stepTarget(500),
     shuffle: shuffleDeck,
     showLink,
-    join: () => joinDialog.showModal(),
+    join: () => showJoin('deck'),
+    joinGame: () => showJoin('play'),
     deckNext: turnDeck,
     deckBack: () => { deck.left.push(deck.drawn.pop()); showDeck(); },
   };
   const play = {
+    skip: () => K.skip(game),
     undo: () => { ({ game, entry } = history.pop()); },
     key: (k) => { typeKey(k); },
     tide: () => K.cycleTides(game),
@@ -589,10 +839,14 @@
   }
 
   function makeMove(name, i) {
+    if (guest) return ask(name, i);
+    if (name === 'undo' && !history.length) return;
     const before = { game: JSON.parse(JSON.stringify(game)), entry };
     play[name](i);
+    if (name !== 'toggle') rev++;
+    did = name;
     const undoable = game.own ? ['draw', 'win', 'kaikki', 'enter', 'bank', 'none'].includes(name)
-      : name === 'bank' || (name === 'toggle' && game.phase !== 'select');
+      : name === 'bank' || name === 'skip' || (name === 'toggle' && game.phase !== 'select');
     if (undoable) history = [...history, before].slice(-30);
     else if (!game.own && ['roll', 'rollAll', 'draw'].includes(name)) history = [];
     store.set(HISTORY, history);
@@ -606,21 +860,32 @@
     const b = e.target.closest('[data-act]');
     if (!b) return;
     const name = b.dataset.act, i = b.dataset.i;
+    pressed = false;
     stayAwake();
     // A quick second tap must not act for the next player or turn two cards
     if ((play[name] || name === 'next' || name === 'deckNext') && performance.now() - turnChanged < 450) return;
     if (name === 'deckNext') turnChanged = performance.now();
     if (act[name]) act[name](Number(i));
-    else if (name === 'next') nextTurn();
+    else if (name === 'next' && !guest) nextTurn();
     else makeMove(name, i);
   });
   app.addEventListener('input', (e) => {
     const t = e.target;
     if (t.name === 'target') setup.target = Number(t.value);
-    else if (t.name === 'dice') { setup.own = t.value === 'own'; render(); }
+    else if (t.name === 'me') me.name = t.value;
+    else if (t.name === 'code') return;
+    else if (t.name === 'dice') { setup.own = t.value === 'own'; fitNames(); render(); }
+    else if (t.name === 'phones') { setup.phones = t.value === 'each'; fitNames(); render(); }
     else if (t.name === 'cards') { setup.cards = t.value === 'here'; render(); }
     else setup.names[Number(t.dataset.i)] = t.value;
   });
+  // Joined phones only belong to a game where everyone has their own
+  function fitNames() {
+    if (usesPhonesSetup()) setup.names = setup.names.filter((n, i) => i === 0 || n.id || n.trim());
+    else setup.names = setup.names.filter((n) => !n.id);
+    while (!usesPhonesSetup() && setup.names.length < 2) setup.names.push('');
+    store.set(SETUP, setup);
+  }
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     stayAwake();
@@ -628,6 +893,7 @@
     share(true);
   });
   addEventListener('hashchange', () => {
+    if (guest || /^#play=/i.test(location.hash)) return location.reload(); // start clean with or without the other game
     if (isDeck() && !deckCode() && !deck) shuffleDeck(); else render();
     scrollTo(0, 0);
   });
@@ -651,7 +917,7 @@
       if (to < 0 || to >= setup.names.length) return;
       move(from, to);
       app.querySelector(`[data-key="grip-${to}"]`).focus();
-      live.textContent = `${setup.names[to] || 'Player'} is now number ${to + 1}`;
+      live.textContent = `${setup.names[to].name || setup.names[to] || 'Player'} is now number ${to + 1}`;
     }
   });
   // Drag a player by the grip; the other rows slide out of the way
@@ -679,7 +945,18 @@
   });
   app.addEventListener('submit', (e) => {
     e.preventDefault();
-    start(setup.names.map((n, i) => n.trim() || `Player ${i + 1}`));
+    if (e.target.id === 'seat') {
+      const name = Room.cleanName(me.name);
+      if (!name || !link) return;
+      me.name = name;
+      renaming = false;
+      store.set(ME, me);
+      if (document.activeElement) document.activeElement.blur();
+      link.send({ type: 'join', v: VERSION, name });
+      return;
+    }
+    if (setup.names.length < 2) return;
+    start(setup.names.map((n, i) => (n.id ? n : n.trim() || `Player ${i + 1}`)));
   });
   document.getElementById('confirm-new').addEventListener('close', (e) => {
     if (e.target.returnValue === 'leave' && game) leave();
@@ -695,18 +972,28 @@
     store.set(SAVE, game);
     render();
   });
+  let joining = 'deck';
+  function showJoin(kind) {
+    joining = kind;
+    const play = kind === 'play';
+    document.getElementById('join-title').textContent = play ? 'Join a game' : 'Use as card deck';
+    document.getElementById('join-label').textContent = play ? 'Code from the phone that started the game' : 'Code from the score keeper’s device';
+    document.getElementById('join-alone').hidden = play;
+    joinDialog.showModal();
+  }
   document.getElementById('join-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const code = e.target.code.value.replace(/[^a-z0-9]/gi, '').toUpperCase();
     e.target.code.setCustomValidity(code.length === 6 ? '' : 'The code has 6 letters and numbers.');
     if (!e.target.reportValidity()) return;
     joinDialog.close();
-    location.hash = `deck=${code}`;
+    location.hash = `${joining}=${code}`;
   });
   document.getElementById('join-code').addEventListener('input', (e) => e.target.setCustomValidity(''));
   document.getElementById('join-alone').addEventListener('click', () => { joinDialog.close(); location.hash = 'deck'; });
 
   document.getElementById('card-list').innerHTML = CARD_LIST.map(([c, count, text]) =>
     `<tr><th scope="row">${K.CARDS[c.type].name}<small>${count}</small></th><td>${text || CARD_TEXT[c.type].rule(c)}</td></tr>`).join('');
+  if (guest) store.set(ME, me);
   if (isDeck() && !deckCode() && !deck) shuffleDeck(); else render();
 })();

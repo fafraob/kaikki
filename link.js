@@ -1,4 +1,4 @@
-/* Direct connection between the score keeper (host) and card deck screens.
+/* Direct connection between the device that runs the game (host) and other phones or card deck screens.
    PeerJS introduces the devices to each other; the game data is encrypted between them.
    A single timer repairs whatever broke: lost broker, lost peer or a sleeping phone. */
 const Link = (() => {
@@ -24,7 +24,7 @@ const Link = (() => {
   }
 
   // status: connecting | waiting (host is ready) | missing (no such host) | offline | on
-  function open({ host, code, onStatus, onMessage, onJoin }) {
+  function open({ host, code, onStatus, onMessage, onJoin, onLeave = () => {} }) {
     const conns = new Map(); // open connection -> time of its last message
     let peer = null, tried = 0, status = '', stopped = false;
 
@@ -60,30 +60,32 @@ const Link = (() => {
       conn.on('open', () => {
         conns.set(conn, Date.now());
         settle('on');
-        if (onJoin) onJoin();
+        if (!stopped) onJoin(conn);
       });
       conn.on('data', (msg) => {
         if (!conns.has(conn) || stopped) return;
         conns.set(conn, Date.now());
-        if (msg && typeof msg === 'object' && msg.type !== 'ping') onMessage(msg);
+        if (msg && typeof msg === 'object' && msg.type !== 'ping') onMessage(msg, conn);
       });
       const gone = () => {
         if (!conns.delete(conn)) return;
-        tried = 0; // a deck screen looks for the host again at the next tick
+        tried = 0; // the other devices look for the host again at the next tick
         settle(host ? 'waiting' : 'connecting');
+        if (!stopped) onLeave(conn);
       };
       conn.on('close', gone);
       conn.on('error', gone);
     }
 
-    function send(msg) {
-      for (const conn of conns.keys()) if (conn.open) conn.send(msg);
+    // To one connection, or to all of them
+    function send(msg, only) {
+      for (const conn of conns.keys()) if (conn.open && (!only || conn === only)) conn.send(msg);
     }
 
     function tick() {
       const now = Date.now();
       for (const [conn, seen] of conns) {
-        if (now - seen > SILENT) { conns.delete(conn); conn.close(); tried = 0; settle(host ? 'waiting' : 'connecting'); }
+        if (now - seen > SILENT) { conns.delete(conn); conn.close(); tried = 0; settle(host ? 'waiting' : 'connecting'); onLeave(conn); }
       }
       send({ type: 'ping' });
       if (host) {
@@ -99,6 +101,7 @@ const Link = (() => {
     start();
     return {
       send,
+      connections: () => [...conns.keys()],
       stop() {
         stopped = true;
         clearInterval(timer);
