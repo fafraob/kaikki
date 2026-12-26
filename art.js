@@ -93,5 +93,13 @@ const Art = (() => {
     return `<svg viewBox="0 0 40 40" aria-hidden="true">${all[i % all.length]}</svg>`;
   };
 
-  return { card: (c) => art[c.type](c), die, piece };
+  const trophy = () => svg('#24505a',
+    Array.from({ length: 14 }, (_, i) => `<path d="M160 100L50 -900H270Z" transform="rotate(${i * 360 / 14} 160 100)" fill="#2f6470"/>`).join('') +
+    `<g class="cup"><path d="M112 52H84C80 92 96 112 128 114M208 52H236C240 92 224 112 192 114" fill="none" stroke="#c8922a" stroke-width="10" stroke-linecap="round"/>` +
+    `<path d="M108 36H212C212 104 196 136 160 140C124 136 108 104 108 36Z" fill="${C.sun}"/><path d="M122 48C123 88 130 112 144 124" fill="none" stroke="#f8dd95" stroke-width="8" stroke-linecap="round"/>` +
+    `<rect x="102" y="28" width="116" height="14" rx="7" fill="#f3c95f"/><path d="M152 138H168V166H152Z" fill="#c8922a"/><path d="M132 166H188L194 182H126Z" fill="${C.sun}"/>` +
+    `<rect x="112" y="182" width="96" height="30" rx="5" fill="${C.berry}"/><path d="M160 60L168 79L189 81L173 94L178 115L160 104L142 115L147 94L131 81L152 79Z" fill="${C.snow}"/></g>` +
+    [[60, 60], [264, 70], [40, 160], [280, 170], [84, 24], [240, 20]].map(([x, y], i) => `<g class="star" style="--i:${i * 2}" transform="translate(${x} ${y}) scale(.6)">${star('#f8dd95')}</g>`).join(''));
+
+  return { trophy, card: (c) => art[c.type](c), die, piece };
 })();

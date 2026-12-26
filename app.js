@@ -7,7 +7,7 @@
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
-  const VERSION = 8; // raise together with ?v= in index.html, so that no device mixes old and new files
+  const VERSION = 9; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
   const ME = 'kaikki.me';
   const AUTO = 5000; // on-screen dice: a result moves on by itself after this time
@@ -419,7 +419,7 @@
     const title = `${s.players[s.winners[0]].name} wins`;
     const order = s.players.map((p, i) => ({ ...p, win: s.winners.includes(i) })).sort((a, b) => b.win - a.win || b.score - a.score);
     return `${topbar()}<main class="setup">
-      <div class="setup-art">${Art.card({ type: s.result.type === 'midsummer' ? 'midsummer' : 'lights' })}</div>
+      <div class="setup-art trophy" style="--t:-${Math.round(performance.now())}ms">${Art.trophy()}</div>
       <div><h2>${esc(title)}</h2>
         ${s.result.type === 'midsummer' ? '<p>Two Kaikkis in a row on the Midsummer card.</p>' : `<p>First to ${fmt(s.target)}, with ${fmt(s.result.gained)} points in the last turn.</p>`}
         <ol class="ranking">${order.map((p) => `<li class="${p.win ? 'win' : ''}"><span>${esc(p.name)}</span><b>${fmt(p.score)}</b></li>`).join('')}</ol>
@@ -458,7 +458,7 @@
     }
     const status = on ? s.text : 'Connection lost. Trying again…';
     return `${top}<main class="table deck linked">${scoresView(s, s.pending)}
-      <section class="stage" aria-label="Current card">${s.winner ? `<div class="card face"><div class="art">${Art.card({ type: 'midsummer' })}</div><div class="text"><h2>${esc(s.winner)} wins</h2></div></div>` : cardView(s.card, on ? s.stamp : '')}</section>
+      <section class="stage" aria-label="Current card">${s.winner ? `<div class="card face"><div class="art">${Art.trophy()}</div><div class="text"><h2>${esc(s.winner)} wins</h2></div></div>` : cardView(s.card, on ? s.stamp : '')}</section>
       <div class="status"><p>${on && s.last ? `<small>${esc(s.last)}</small>` : ''}${esc(status)}</p>${s.winner ? '' : `<div class="turn"><span>This turn</span><b>${fmt(s.pending)}</b></div>`}</div></main>`;
   }
 
@@ -743,11 +743,43 @@
     if (animate === 'card' && !again) document.getElementById('burst').replaceChildren();
     if (again) celebrate(now.card, animate === 'roll' ? 550 : 0);
   }
+  // The turn is lost: the sad trombone, after the dice have landed or the till has rung
+  let lossKey = null, cashAt = -5000;
+  function noticeLoss() {
+    let key = '';
+    if (isDeck()) {
+      if (deckCode() && remote && !remote.winner && (remote.card.type === 'snow' || did === 'none')) key = remote.id;
+    } else if (game && ((game.phase === 'ended' && ['snow', 'bust'].includes(game.result.type)) || (game.own && did === 'none'))) {
+      key = `${game.current}/${guest ? room.card : game.deck.length}`;
+    }
+    if (key && lossKey !== null && key !== lossKey && did !== 'undo') Sound.fail(performance.now() - cashAt < 100 ? 0.9 : animate === 'roll' ? 1 : 0.1);
+    if (isDeck() ? remote : game) lossKey = key;
+  }
+  // Someone has won: fanfare and confetti, once
+  let hadWinner = null, confettiTimer = 0;
+  function noticeWin() {
+    const s = isDeck() ? deckCode() && remote : game, won = s ? Boolean(isDeck() ? s.winner : s.phase === 'over') : null;
+    const box = document.getElementById('confetti');
+    if (!won) box.replaceChildren();
+    else if (hadWinner === false && did !== 'undo') {
+      const jackpot = document.querySelector('.burst');
+      Sound.win(jackpot ? 1.7 : 0.9);
+      const colours = ['#b93a45', '#e5b13f', '#24505a', '#5f8a72', '#6ff0b4', '#f7f8f5', '#cdbde2'];
+      box.innerHTML = Array.from({ length: 110 }, (_, i) => `<i style="left:${(Math.random() * 100).toFixed(1)}%;--c:${colours[i % colours.length]};--w:${6 + Math.round(Math.random() * 7)}px;--late:${Math.round(Math.random() * 3200)}ms;--d:${2600 + Math.round(Math.random() * 1900)}ms;--sway:${Math.round(Math.random() * 120 - 60)}px;--r:${Math.round(Math.random() * 1400 - 700)}deg"></i>`).join('');
+      clearTimeout(confettiTimer);
+      confettiTimer = setTimeout(() => box.replaceChildren(), 8000);
+    }
+    hadWinner = won;
+  }
+
   // Someone's score went up: points were banked
   let scores = null;
   function noticeBank() {
     const s = isDeck() ? deckCode() && remote : game, now = s ? s.players.map((p) => p.score) : null;
-    if (now && scores && now.length === scores.length && did !== 'undo' && now.some((n, i) => n > scores[i])) Sound.cash();
+    if (now && scores && now.length === scores.length && did !== 'undo' && now.some((n, i) => n > scores[i])) {
+      Sound.cash();
+      cashAt = performance.now();
+    }
     scores = now;
   }
   // During a game, say so if this device is still silent. A tap anywhere is enough.
@@ -775,6 +807,8 @@
     updateAuto();
     noticeKaikki();
     noticeBank();
+    noticeLoss();
+    noticeWin();
     updateSoundHint();
     if (animate === 'roll' && game) Sound.dice(game.roll.length);
     const key = document.activeElement && document.activeElement.dataset.key;
@@ -809,13 +843,14 @@
     }
   }
 
-  function nextTurn() {
+  // direct: right after a move, without a stop to look at the result. The other devices still see that move.
+  function nextTurn(direct) {
     K.next(game);
     entry = '';
     animate = 'card';
     helping = -1;
     rev++;
-    did = 'next';
+    if (direct !== true) did = 'next';
     turnChanged = performance.now();
     store.set(SAVE, game);
     render();
@@ -931,7 +966,7 @@
     else if (!game.own && ['roll', 'rollAll', 'draw'].includes(name)) history = [];
     store.set(HISTORY, history);
     const stay = game.own ? game.result && game.result.type === 'snow' : game.result && STAY.includes(game.result.type);
-    if (game.phase === 'ended' && !stay) return nextTurn();
+    if (game.phase === 'ended' && !stay) return nextTurn(true);
     store.set(SAVE, game); // saved at once, so a reload cannot undo a roll
     render();
   }

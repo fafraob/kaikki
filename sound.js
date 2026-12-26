@@ -1,4 +1,4 @@
-/* Sound effects, made in the browser: rolling dice, a casino-style jackpot and a cash register. No audio files. */
+/* Sound effects: real dice, coins and a cheering crowd, with bells and brass made in the browser. */
 const Sound = (() => {
   'use strict';
   const KEY = 'kaikki.sound';
@@ -32,6 +32,7 @@ const Sound = (() => {
 
   const voices = {
     dice(c, to, at, count = 6) {
+      if (clip(c, to, at, count === 1 ? 'die' : `dice-${1 + Math.floor(Math.random() * 3)}`)) return;
       for (let i = 0; i < 5; i++) knock(c, to, at + i * 0.045, 2300 + Math.random() * 1400, 0.5); // the shake
       for (let i = 0; i < count; i++) { // every die lands and bounces once
         const t = at + 0.24 + i * 0.035 + Math.random() * 0.03;
@@ -39,25 +40,96 @@ const Sound = (() => {
         knock(c, to, t + 0.07 + Math.random() * 0.04, 1500 + Math.random() * 900, 0.7);
       }
     },
+    // A slot machine: its bell rings, the tune climbs and the coins pour out
     jackpot(c, to, at) {
-      const run = [523, 659, 784, 1047, 1319, 1568]; // up the C major chord, three times, each time higher
-      for (let round = 0; round < 3; round++) run.forEach((f, i) => tone(c, to, at + round * 0.3 + i * 0.048, f * [1, 1.122, 1.26][round], 0.16, 0.16, 'square'));
-      [1047, 1319, 1568, 2093].forEach((f) => tone(c, to, at + 0.95, f, 1.2, 0.17));
-      for (let i = 0; i < 20; i++) { // coins falling into the tray
-        const t = at + 0.55 + i * 0.075 + Math.random() * 0.03, f = 2500 + Math.random() * 1500;
-        tone(c, to, t, f, 0.12, 0.08, 'sine');
-        tone(c, to, t, f * 1.51, 0.08, 0.05, 'sine');
-      }
+      for (let i = 0; i < 24; i++) bell(c, to, at + i * 0.07, i % 2 ? 1865 : 1975, 0.22, 0.1);
+      [523, 659, 784, 1047, 784, 1047, 1319, 1568].forEach((f, i) => tone(c, to, at + i * 0.11, f, 0.2, 0.1, 'square'));
+      [1047, 1319, 1568, 2093].forEach((f) => tone(c, to, at + 0.95, f, 1.1, 0.1));
+      for (let i = 0; i < 13; i++) coins(c, to, at + 0.45 + i * 0.13 + Math.random() * 0.05, 0.75);
     },
-    cash(c, to, at) { // "cha": the lever and the drawer, "ching": the bell
-      for (let i = 0; i < 4; i++) knock(c, to, at + i * 0.028, 1800 + i * 350, 1);
+    // "Cha": the lever and the drawer. "Ching": the bell of the till, and coins
+    cash(c, to, at) {
+      for (let i = 0; i < 4; i++) knock(c, to, at + i * 0.028, 1800 + i * 350, 0.9);
       knock(c, to, at + 0.13, 420, 2.4);
-      const ching = at + 0.17;
-      [[2093, 1.1, 0.2], [2637, 1.2, 0.2], [4186, 0.7, 0.09], [5588, 0.45, 0.06], [7040, 0.25, 0.04]].forEach(([f, length, loud]) => tone(c, to, ching, f, length, loud, 'sine'));
-      [[2637, 0.9, 0.12], [3520, 0.8, 0.1]].forEach(([f, length, loud]) => tone(c, to, ching + 0.09, f, length, loud, 'sine')); // it rings twice
-      for (let i = 0; i < 6; i++) tone(c, to, ching + 0.2 + i * 0.05 + Math.random() * 0.02, 3000 + Math.random() * 1800, 0.09, 0.05, 'sine'); // coins
+      knock(c, to, at + 0.15, 180, 2.4);
+      bell(c, to, at + 0.17, 2350, 1.3, 0.34);
+      bell(c, to, at + 0.26, 2350, 1.1, 0.24);
+      coins(c, to, at + 0.34, 0.8);
+      clip(c, to, at + 0.5, 'coin', 0.45);
+    },
+    // The sad trombone
+    fail(c, to, at) {
+      [[233, 0.3], [220, 0.3], [208, 0.3], [196, 1.1]].forEach(([f, length], i) => brass(c, to, at + i * 0.34, f, length, 0.2, i === 3));
+    },
+    // A fanfare, and the crowd goes wild
+    win(c, to, at) {
+      [[0, 392, 0.13], [0.15, 392, 0.13], [0.3, 392, 0.13], [0.45, 523, 0.4], [0.9, 466, 0.25], [1.18, 523, 1.2]].forEach(([t, f, length]) => {
+        brass(c, to, at + t, f, length, 0.2);
+        brass(c, to, at + t, f * 1.26, length, 0.14);
+        brass(c, to, at + t, f * 1.5, length, 0.14);
+      });
+      clip(c, to, at + 0.5, 'cheer', 0.8);
     },
   };
+
+  // A struck metal bell: its overtones are not in tune with each other, and the high ones fade first
+  function bell(c, to, at, pitch, length, loud) {
+    [[1, 1, 1], [2.02, 0.75, 0.5], [2.76, 0.6, 0.45], [4.1, 0.35, 0.25], [5.4, 0.2, 0.2]].forEach(([ratio, hold, level]) => tone(c, to, at, pitch * ratio, length * hold, loud * level, 'sine'));
+  }
+  // Trombones and trumpets: a buzz that opens up like lips and bell do. sad: wobbles and sinks
+  function brass(c, to, at, pitch, length, loud, sad) {
+    const filter = c.createBiquadFilter(), gain = c.createGain();
+    filter.type = 'lowpass';
+    filter.Q.value = 2;
+    filter.frequency.setValueAtTime(pitch * 1.5, at);
+    filter.frequency.linearRampToValueAtTime(pitch * 7, at + 0.07);
+    filter.frequency.linearRampToValueAtTime(pitch * 3, at + length);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.linearRampToValueAtTime(loud, at + 0.035);
+    gain.gain.setValueAtTime(loud * 0.85, at + length * 0.75);
+    gain.gain.linearRampToValueAtTime(0.0001, at + length);
+    filter.connect(gain).connect(to);
+    for (const cents of [-6, 5]) {
+      const osc = c.createOscillator();
+      osc.type = 'sawtooth';
+      osc.detune.value = cents;
+      osc.frequency.setValueAtTime(pitch * 0.96, at); // slides into the note
+      osc.frequency.linearRampToValueAtTime(pitch, at + 0.05);
+      if (sad) {
+        for (let t = 0.2, up = true; t < length; t += 0.085, up = !up) osc.frequency.linearRampToValueAtTime(pitch * (1 - t * 0.05) * (up ? 1.025 : 0.975), at + t);
+      }
+      osc.connect(filter);
+      osc.start(at);
+      osc.stop(at + length + 0.02);
+    }
+  }
+
+  // Real recordings, see sounds/CREDITS.md. Until they are loaded, dice and coins are generated.
+  const clips = {};
+  let loading = false;
+  function load(c) {
+    if (loading) return;
+    loading = true;
+    for (const name of ['dice-1', 'dice-2', 'dice-3', 'die', 'coins', 'coin', 'cheer']) {
+      fetch(`sounds/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(name))))
+        .then((data) => new Promise((done, failed) => { c.decodeAudioData(data, done, failed); }))
+        .then((buffer) => { clips[name] = buffer; }, () => { /* opened as a file, or offline */ });
+    }
+  }
+  function clip(c, to, at, name, loud = 1, speed = 1) {
+    if (!clips[name]) return false;
+    const source = c.createBufferSource(), gain = c.createGain();
+    source.buffer = clips[name];
+    source.playbackRate.value = speed;
+    gain.gain.value = loud;
+    source.connect(gain).connect(to);
+    source.start(at);
+    return true;
+  }
+  function coins(c, to, at, loud) {
+    if (clip(c, to, at, 'coins', loud, 0.85 + Math.random() * 0.4)) return;
+    for (let i = 0; i < 3; i++) tone(c, to, at + i * 0.04, 2500 + Math.random() * 1500, 0.1, 0.07, 'sine');
+  }
 
   // Browsers only allow sound after a tap on the page, and may stop it again while the phone is locked
   function unlock() {
@@ -70,6 +142,7 @@ const Sound = (() => {
       ctx.onstatechange = () => changed();
       out = ctx.createDynamicsCompressor();
       out.connect(ctx.destination);
+      load(ctx);
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
   }
@@ -97,6 +170,8 @@ const Sound = (() => {
     },
     dice: (count) => play('dice', 0, count),
     cash: () => play('cash'),
+    fail: (delay) => play('fail', delay),
+    win: (delay) => play('win', delay),
     jackpot: (delay) => play('jackpot', delay),
   };
 })();
