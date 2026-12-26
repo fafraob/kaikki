@@ -7,7 +7,7 @@
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
-  const VERSION = 7; // raise together with ?v= in index.html, so that no device mixes old and new files
+  const VERSION = 8; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
   const ME = 'kaikki.me';
   const AUTO = 5000; // on-screen dice: a result moves on by itself after this time
@@ -470,7 +470,7 @@
     if (!link || !game || !game.remote || isDeck()) return;
     const s = game, over = s.phase === 'over', who = s.players[s.current].name;
     const state = {
-      type: 'state', v: VERSION, id: `${s.current}/${s.deck.length}`,
+      type: 'state', v: VERSION, did, id: `${s.current}/${s.deck.length}`,
       players: s.players, current: s.current, target: s.target, card: s.card,
       last: over ? '' : lastTurn(),
       text: over ? '' : s.phase === 'ended' ? message() : s.kaikki && s.phase === 'cleared' ? message()
@@ -624,6 +624,7 @@
         if (m.type === 'state' && m.v !== VERSION) { remote = null; linkStatus = 'version'; render(); return; }
         if (!state) return;
         linkStatus = 'on';
+        did = String(m.did);
         if (!remote || remote.id !== state.id) animate = 'card';
         remote = state;
         render();
@@ -737,11 +738,24 @@
     } else if (game && game.card) {
       now = { place: 'game', count: (game.cleared || 0) + (K.completesSix(game) ? 1 : 0), card: game.card };
     }
-    const again = now && seen && now.place === seen.place && now.count > seen.count && (isDeck() || did !== 'undo');
+    const again = now && seen && now.place === seen.place && now.count > seen.count && did !== 'undo';
     seen = now;
     if (animate === 'card' && !again) document.getElementById('burst').replaceChildren();
     if (again) celebrate(now.card, animate === 'roll' ? 550 : 0);
   }
+  // Someone's score went up: points were banked
+  let scores = null;
+  function noticeBank() {
+    const s = isDeck() ? deckCode() && remote : game, now = s ? s.players.map((p) => p.score) : null;
+    if (now && scores && now.length === scores.length && did !== 'undo' && now.some((n, i) => n > scores[i])) Sound.cash();
+    scores = now;
+  }
+  // During a game, say so if this device is still silent. A tap anywhere is enough.
+  function updateSoundHint() {
+    const playing = isDeck() ? deckCode() && remote : game;
+    document.getElementById('sound-hint').hidden = !(playing && Sound.isBlocked());
+  }
+  Sound.onChange(updateSoundHint);
   let burstTimer = 0;
   function celebrate(card, delay) {
     const box = document.getElementById('burst'), worth = bonusText(card);
@@ -760,6 +774,8 @@
     updateLink();
     updateAuto();
     noticeKaikki();
+    noticeBank();
+    updateSoundHint();
     if (animate === 'roll' && game) Sound.dice(game.roll.length);
     const key = document.activeElement && document.activeElement.dataset.key;
     const strip = app.querySelector('.scores');

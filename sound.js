@@ -1,8 +1,8 @@
-/* Sound effects, made in the browser: rolling dice and a casino-style jackpot. No audio files. */
+/* Sound effects, made in the browser: rolling dice, a casino-style jackpot and a cash register. No audio files. */
 const Sound = (() => {
   'use strict';
   const KEY = 'kaikki.sound';
-  let on = true, ctx = null, out = null;
+  let on = true, ctx = null, out = null, changed = () => {};
   try { on = localStorage.getItem(KEY) !== 'off'; } catch { /* private mode */ }
 
   // One short, fading noise: a die hitting the table or its neighbour
@@ -49,14 +49,25 @@ const Sound = (() => {
         tone(c, to, t, f * 1.51, 0.08, 0.05, 'sine');
       }
     },
+    cash(c, to, at) { // "cha": the lever and the drawer, "ching": the bell
+      for (let i = 0; i < 4; i++) knock(c, to, at + i * 0.028, 1800 + i * 350, 1);
+      knock(c, to, at + 0.13, 420, 2.4);
+      const ching = at + 0.17;
+      [[2093, 1.1, 0.2], [2637, 1.2, 0.2], [4186, 0.7, 0.09], [5588, 0.45, 0.06], [7040, 0.25, 0.04]].forEach(([f, length, loud]) => tone(c, to, ching, f, length, loud, 'sine'));
+      [[2637, 0.9, 0.12], [3520, 0.8, 0.1]].forEach(([f, length, loud]) => tone(c, to, ching + 0.09, f, length, loud, 'sine')); // it rings twice
+      for (let i = 0; i < 6; i++) tone(c, to, ching + 0.2 + i * 0.05 + Math.random() * 0.02, 3000 + Math.random() * 1800, 0.09, 0.05, 'sine'); // coins
+    },
   };
 
-  // Browsers only allow sound after a tap
+  // Browsers only allow sound after a tap on the page, and may stop it again while the phone is locked
   function unlock() {
     const Context = window.AudioContext || window.webkitAudioContext;
     if (!on || !Context) return;
     if (!ctx) {
+      // iPhones: play even if the silent switch is on, since the game has its own mute button
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iPhones */ }
       ctx = new Context();
+      ctx.onstatechange = () => changed();
       out = ctx.createDynamicsCompressor();
       out.connect(ctx.destination);
     }
@@ -65,7 +76,9 @@ const Sound = (() => {
   for (const type of ['pointerup', 'click', 'keydown']) addEventListener(type, unlock, true);
 
   function play(name, delay = 0, ...more) {
-    if (!on || !ctx || document.hidden) return;
+    if (!on || document.hidden) return;
+    unlock();
+    if (!ctx) return;
     const asked = performance.now();
     const go = () => { if (on && performance.now() - asked < 400) voices[name](ctx, out, ctx.currentTime + 0.01 + delay, ...more); };
     if (ctx.state === 'running') go(); else ctx.resume().then(go, () => {});
@@ -74,12 +87,16 @@ const Sound = (() => {
   return {
     voices,
     isOn: () => on,
+    // Sound is wanted, but the browser still waits for a tap
+    isBlocked() { unlock(); return Boolean(on && ctx && ctx.state !== 'running'); },
+    onChange(f) { changed = f; },
     toggle() {
       on = !on;
       try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* same */ }
       if (on) { unlock(); play('dice', 0, 2); } else if (ctx) { ctx.close(); ctx = null; } // silent at once
     },
     dice: (count) => play('dice', 0, count),
+    cash: () => play('cash'),
     jackpot: (delay) => play('jackpot', delay),
   };
 })();

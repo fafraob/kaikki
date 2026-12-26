@@ -195,6 +195,9 @@ a.link { display: inline-flex; align-items: center; }
 .counting::after { content: ""; position: absolute; z-index: -1; left: 0; bottom: 0; height: 5px; width: 100%; background: var(--sun); transform-origin: left; animation: fill 5s var(--gone) linear both; }
 @keyframes fill { from { transform: scaleX(0); } }
 
+#sound-hint { position: fixed; z-index: 4; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 128px); translate: -50% 0; min-height: 44px; padding: 6px 20px; border: 2px solid var(--ink); border-radius: 22px; background: var(--sun); color: #1d2f36; font-weight: 600; white-space: nowrap; animation: hint .3s .7s both; }
+@keyframes hint { from { opacity: 0; visibility: hidden; } }
+
 /* Kaikki! Pieces of the card fly over the whole screen */
 .burst { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; display: grid; place-content: center; }
 .burst > * { grid-area: 1 / 1; place-self: center; }

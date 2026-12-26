@@ -90,7 +90,7 @@ const Link = (() => {
       send({ type: 'ping' });
       if (host) {
         if (!peer || peer.destroyed) start();
-        else if (peer.disconnected) peer.reconnect();
+        else if (peer.disconnected && now - tried > RETRY) { tried = now; peer.reconnect(); } // the free service blocks pushy devices
       } else if (!conns.size && now - tried > (status === 'missing' ? TICK : RETRY)) start();
     }
 
