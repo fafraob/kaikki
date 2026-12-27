@@ -59,7 +59,7 @@ In games to 6,000 points, the winner gets a card with their name, numbers, date 
 ## Ways to play
 
 - **On-screen dice, one device:** pass one phone, tablet or laptop around.
-- **On-screen dice, everyone on their own phone:** the others join with a QR code or a six-character code. You roll on your own phone, and everyone sees every roll live.
+- **On-screen dice, everyone on their own phone:** the others join with a QR code, a link you send them, or a six-character code. You roll on your own phone, and everyone sees every roll live.
 - **Your own dice:** roll at the table and type in the points. The app adds the bonuses.
 - **Your own dice and two devices:** one shows the cards and scores, the other is for the score keeper.
 

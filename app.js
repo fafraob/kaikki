@@ -7,7 +7,7 @@
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
-  const VERSION = 13; // raise together with ?v= in index.html, so that no device mixes old and new files
+  const VERSION = 14; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
   const ME = 'kaikki.me';
   const FREE = 2000; // Northern Lights: time between two free rolls
@@ -41,7 +41,12 @@
   const guest = /^#play=[a-z0-9]{6}$/i.test(location.hash);
   const saved = guest ? null : store.get(SAVE);
   let game = saved && saved.version >= 2 ? upgrade(saved) : null;
-  const setup = { names: ['', ''], target: K.DEFAULT_TARGET, own: false, cards: true, phones: false, ...store.get(SETUP) }; // a name is text, or { name, id } for a joined phone
+  const setup = { names: [''], target: K.DEFAULT_TARGET, own: false, cards: true, phones: false, ...store.get(SETUP) }; // a name is text, or { name, id } for a joined phone
+  // Start with one name. More names stay only if they were really typed in; a second one is added when the way to play needs it.
+  if (!setup.phones || setup.own) {
+    const typedNames = setup.names.filter((n) => typeof n === 'string' && n.trim() && !/^Player \d+$/.test(n));
+    setup.names = typedNames.length > 1 ? typedNames : [typedNames[0] || '', ...(setup.own ? [''] : [])];
+  }
   // Steps that can be undone. On-screen games forget them at each roll, so nobody can take back a roll.
   let history = ((game && store.get(HISTORY)) || []).filter((h) => h.game).map((h) => ({ ...h, game: upgrade(h.game) }));
   let entry = ''; // own dice: the total being typed
@@ -127,7 +132,7 @@
   const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
 
   function setupView() {
-    const { names, target, own, cards } = setup, lobby = usesPhones();
+    const { names, target, own, cards } = setup, lobby = usesPhones(), open = !own && !lobby && names.length < 2; // open: one phone or one each is not chosen yet
     const removable = (n) => (n.id ? true : lobby ? names.filter((x) => !x.id).length > 1 : names.length > 2);
     const choice = (name, value, on, title, text) => `<label class="choice"><input type="radio" name="${name}" value="${value}" data-key="${name}-${value}" ${on ? 'checked' : ''}><span><b>${title}</b>${text}</span></label>`;
     return `${topbar()}<main class="setup">
@@ -135,7 +140,7 @@
       <form id="players">
         <h2>Who’s playing?</h2>
         <p class="hint">Has someone already started a game? <button type="button" class="link" data-act="joinGame">Join with a code</button></p>
-        <p>${lobby ? 'Type your own name. Players without a phone can play on this one.' : 'Add 2 to 10 players.'} ${own ? 'Drag the handles to change the turn order.' : 'The turn order is shuffled when the game starts.'}</p>
+        <p>${lobby ? 'Type your own name. Players without a phone can play on this one.' : open ? 'Type your name, then choose below how the others play.' : 'Add 2 to 10 players.'} ${own ? 'Drag the handles to change the turn order.' : 'The turn order is shuffled when the game starts.'}</p>
         <ul>${names.map((n, i) => `<li class="player ${own ? '' : 'plain'}">
           ${own ? `<button type="button" class="icon grip" data-i="${i}" data-key="grip-${i}" aria-label="Move player ${i + 1}, use the up and down arrow keys">${GRIP}</button>` : ''}
           ${n.id ? `<span class="guest">${esc(n.name)}<small>${[...phones.values()].includes(n.id) ? 'On their phone' : 'Not connected'}</small></span>` : `<input data-key="name-${i}" data-i="${i}" value="${esc(n)}" maxlength="16" aria-label="Player ${i + 1}" placeholder="Player ${i + 1}" autocomplete="off" enterkeyhint="next">`}
@@ -147,8 +152,8 @@
           ${choice('dice', 'own', own, 'Your own', 'Roll real dice, type in the points')}
         </div></fieldset>
         ${own ? '' : `<fieldset><legend>Phones</legend><div class="choices">
-          ${choice('phones', 'one', !lobby, 'Share this one', 'Pass it around')}
-          ${choice('phones', 'each', lobby, 'One each', 'The others join with a code')}
+          ${choice('phones', 'one', !lobby && !open, 'Share this one', 'Pass it around')}
+          ${choice('phones', 'each', lobby, 'One each', 'The others join with a link or code')}
         </div></fieldset>`}
         ${lobby ? inviteView() : ''}
         ${own ? `<fieldset><legend>Cards</legend><div class="choices">
@@ -161,7 +166,7 @@
           <button type="button" class="icon" data-act="more" aria-label="500 more points"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
         </div></div>
         <p class="hint" id="target-hint" aria-live="polite">${cardHint()}</p>
-        <button class="btn primary wide" data-key="start" ${names.length < 2 ? 'disabled' : ''}>${names.length < 2 ? 'Waiting for players' : 'Start game'}</button>
+        <button class="btn primary wide" data-key="start" ${names.length < 2 ? 'disabled' : ''}>${open ? 'Choose one phone or one each' : names.length < 2 ? 'Waiting for players' : 'Start game'}</button>
         <p class="hint">Keeping score on another device? <button type="button" class="link" data-act="join">Use as card deck</button></p>
       </form></main>`;
   }
@@ -172,6 +177,7 @@
       ${isLocal() ? '<p class="hint">This copy of Kaikki is open from this computer only. To let phones join, open the page through its web address.</p>' : `<div class="qr">${qrCode(joinUrl())}</div>`}
       <p>Scan this with the other phones, or tap “Join with a code” there:</p>
       <p class="code">${spaced(setup.code)}</p>
+      ${isLocal() ? '' : `<p>Not in the same room? Send them the link.</p><button type="button" class="btn wide" data-act="sendLink" data-key="sendLink">${linkLabel()}</button>`}
       <p id="joined" role="status">${joinedText()}</p></section>`;
   }
   function joinedText() {
@@ -660,6 +666,20 @@
   };
   const isLocal = () => location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname);
   const joinUrl = () => `${location.href.split('#')[0]}#${usesPhones() ? 'play' : 'deck'}=${setup.code}`;
+  // Phones open their own menu with WhatsApp, Messages and so on; computers copy the link
+  const canSend = () => handheld && Boolean(navigator.share);
+  const linkLabel = () => (canSend() ? 'Send link' : 'Copy link');
+  async function sendLink() {
+    const url = joinUrl(), text = usesPhones() ? 'Play Kaikki with me:' : 'Open this as the Kaikki card deck:';
+    if (canSend()) {
+      try { await navigator.share({ title: 'Kaikki', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); } catch { prompt('Copy this link:', url); return; }
+    live.textContent = 'Link copied';
+    const buttons = document.querySelectorAll('[data-act=sendLink], #send-link');
+    buttons.forEach((b) => { b.textContent = 'Link copied'; });
+    setTimeout(() => document.querySelectorAll('[data-act=sendLink], #send-link').forEach((b) => { b.textContent = linkLabel(); }), 2000);
+  }
   const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
   const drawn = {}; // QR codes by address
   function qrCode(url) {
@@ -673,11 +693,14 @@
     const url = joinUrl(), local = isLocal(), all = usesPhones();
     document.getElementById('link-title').textContent = all ? 'Connect the phones' : 'Connect the card deck';
     document.getElementById('link-text').textContent = all
-      ? 'Lost your place? Scan this again with the same phone, or open Kaikki there, tap “Join with a code” and enter it. New people can watch.'
+      ? 'Lost your place? Scan this or open the link again with the same phone, or open Kaikki there, tap “Join with a code” and enter it. New people can watch.'
       : 'Scan this with the second device, or open Kaikki there, tap “Use as card deck” and enter the code.';
     document.getElementById('unlink').hidden = all;
     document.getElementById('link-code').textContent = spaced(setup.code);
     document.getElementById('link-local').hidden = !local;
+    const send = document.getElementById('send-link');
+    send.hidden = local;
+    send.textContent = linkLabel();
     const box = document.getElementById('link-qr');
     box.hidden = local; // another device could not open this address
     Link.qr(url).then((svg) => { box.innerHTML = svg; }, () => { box.hidden = true; });
@@ -1011,6 +1034,7 @@
     more: () => stepTarget(500),
     shuffle: shuffleDeck,
     showLink,
+    sendLink,
     join: () => showJoin('deck'),
     joinGame: () => showJoin('play'),
     deckNext: turnDeck,
@@ -1189,6 +1213,7 @@
     location.hash = `${joining}=${code}`;
   });
   document.getElementById('join-code').addEventListener('input', (e) => e.target.setCustomValidity(''));
+  document.getElementById('send-link').addEventListener('click', sendLink);
   document.getElementById('join-alone').addEventListener('click', () => { joinDialog.close(); location.hash = 'deck'; });
 
   document.getElementById('card-list').innerHTML = CARD_LIST.map(([c, count, text]) =>
