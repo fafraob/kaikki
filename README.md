@@ -47,7 +47,7 @@ Had her last roll been 3 and 4, nothing would have scored and all of it would ha
 | Berries | 25 | A Kaikki adds 200 to 600 points |
 | Snowed In | 10 | Your turn is over and its points are lost |
 | Echo | 5 | A Kaikki doubles the turn |
-| Northern Lights | 5 | The dice roll by themselves until nothing scores, and you keep every point |
+| Northern Lights | 5 | Six reels roll by themselves until nothing scores, and you keep every point. The more you win, the wilder the music and lights |
 | Tide | 5 | A Kaikki gives you 1,000 and takes 1,000 from the leader |
 | Trail | 5 | Collect 1 to 6 for 2,000 points |
 | Midsummer | 1 | Two Kaikkis in a row win the game |

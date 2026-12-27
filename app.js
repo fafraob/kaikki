@@ -7,10 +7,12 @@
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
-  const VERSION = 14; // raise together with ?v= in index.html, so that no device mixes old and new files
+  const VERSION = 15; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
   const ME = 'kaikki.me';
-  const FREE = 2000; // Northern Lights: time between two free rolls
+  // Northern Lights: the more points, the wilder and faster. Level 0 to 5, and the time between two free rolls.
+  const WILD = [300, 600, 1000, 1500, 2500], PACE = [1300, 1200, 1100, 1000, 950, 900];
+  const CHEERS = ['', 'Nice!', 'Great!', 'Wow!', 'Incredible!', 'Unstoppable!'];
   const AUTO = 5000; // on-screen dice: a result moves on by itself after this time
   const STAY = ['snow', 'bust', 'lights']; // results that stay on screen for a moment, or until Next is tapped; with own dice only snow does
 
@@ -278,7 +280,8 @@
 
   function message() {
     const s = game, who = s.players[s.current].name;
-    if (freeRolls() && !(guest && linkStatus !== 'on')) return `Free roll ${s.rolls || 1}`;
+    if (freeRolls() && !(guest && linkStatus !== 'on')) return K.completesSix(s) && !spinning() ? 'Kaikki! All six roll again.' : `${CHEERS[spinning() ? level(heldBefore()) : wild()]} ${who}’s free rolls`.trim();
+    if (spinning()) return `${CHEERS[wild()]} ${who}’s free rolls`.trim();
     if (s.phones && (s.phase === 'roll' || s.phase === 'select')) {
       if (guest && linkStatus !== 'on') return 'Connection lost. Trying again…';
       if (!mayAct()) return isAway(s.current) ? `${who}’s phone is not connected.` : s.phase === 'select' ? `${who} is choosing dice.` : `${who} is about to roll.`;
@@ -319,15 +322,72 @@
     }
   }
 
+  // Northern Lights with dice on screen is a slot machine. Every die keeps its reel for the whole turn.
+  const slots = () => Boolean(game) && !game.own && Boolean(game.card) && game.card.type === 'lights';
+  const heldBefore = () => (game.phase === 'ended' ? K.turnPoints(game) || game.result.gained : K.turnPoints({ ...game, selected: [] }));
+  const level = (points) => WILD.filter((n) => points >= n).length;
+  const wild = () => level(game.phase === 'ended' ? game.result.gained : K.turnPoints(game));
+  const spinning = () => slots() && animate === 'roll'; // nothing gives the result away before the reels have stopped
+  const pace = () => PACE[level(heldBefore())];
+  const partyBars = () => (pace() < 1150 ? 3 : 2); // bars of music while a Kaikki is celebrated
+  let reels = [], reelsAt = '';
+  function reelDice() {
+    const s = game, at = `${s.current}/${guest ? room.rev : rev}`;
+    if (at === reelsAt) return reels;
+    reelsAt = at;
+    let held = reels.map((d) => (d && s.kept.length && (d.kept || d.on) ? { v: d.v, kept: true } : null));
+    const list = (a) => [...a].sort().join('');
+    if (list(held.filter(Boolean).map((d) => d.v)) !== list(s.kept)) held = s.kept.map((v) => ({ v, kept: true })); // just opened this page
+    let i = 0;
+    reels = Array.from({ length: K.DICE }, (_, c) => held[c] || (i < s.roll.length ? { v: s.roll[i], on: s.selected.includes(i++) } : null));
+    return reels;
+  }
+  function reelsView() {
+    const face = (n) => `<span class="die">${Art.die(1 + (n % 6))}</span>`;
+    return `<div class="slot"><div class="reels ${animate === 'roll' ? 'go' : ''}" role="group" aria-label="Rolled dice">${reelDice().map((d, c) => (d && d.kept
+      ? `<div class="reel held" role="img" aria-label="${d.v}, set aside"><span class="die won">${Art.die(d.v)}</span></div>`
+      : `<div class="reel ${d && d.on ? 'hit' : ''}" style="--i:${c}" ${d ? `role="img" aria-label="${d.v}${d.on ? ', scores' : ''}"` : 'aria-hidden="true"'}><div class="strip">${face(d ? d.v : c + 1)}<span class="die mid">${Art.die(d ? d.v : c + 1)}</span>${Array.from({ length: 11 }, (_, k) => face(c * 3 + k * 5 + (d ? d.v : c))).join('')}</div></div>`)).join('')}</div>${sparks()}</div>`;
+  }
+  // Stars jump out of the scoring reels, more with every level
+  function sparks() {
+    if (animate !== 'roll' || !game.selected.length) return '';
+    const from = reelDice().map((d, c) => (d && d.on ? c : -1)).filter((c) => c >= 0), n = from.length * (1 + wild() * 2);
+    return Array.from({ length: Math.min(40, n) }, (_, i) => `<i class="spark" style="--c:${from[i % from.length]};--x:${Math.round(Math.random() * 220 - 110)}px;--y:${-Math.round(60 + Math.random() * (90 + wild() * 60))}px;--r:${Math.round(Math.random() * 500 - 250)}deg;--s:${(0.5 + Math.random() * 0.7).toFixed(2)}">${Art.piece('lights', i)}</i>`).join('');
+  }
+  // The result and the new level show once the reels have stopped
+  let wildTimer = 0;
+  function updateWild() {
+    clearTimeout(wildTimer);
+    if (!spinning() || game.phase === 'over') return;
+    const n = wild();
+    wildTimer = setTimeout(() => { const table = app.querySelector('.slots'); if (!table) return;
+      table.style.setProperty('--n', n);
+      table.dataset.wild = n;
+      const strip = table.querySelector('.scores'), scroll = strip.scrollLeft;
+      strip.outerHTML = scoresView(game, pending());
+      table.querySelector('.scores').scrollLeft = scroll;
+      const text = table.querySelector('.status p'), last = lastTurn();
+      text.innerHTML = `${last ? `<small>${esc(last)}</small>` : ''}${esc(message())}`;
+      if (game.phase === 'ended') table.querySelector('.actions').innerHTML = actionsView();
+    }, pace() * 0.7);
+  }
+  // Every roll plays one bar of music, so the tune and the reels stay together
+  function playSlots() {
+    const s = game, bar = pace() / 1000;
+    if (s.phase === 'ended') return Sound.finale(wild(), bar * 0.7);
+    if (s.phase !== 'select') return;
+    const party = K.completesSix(s), hits = reelDice().map((d, c) => (d && d.on ? c : -1)).filter((c) => c >= 0);
+    Sound.tune({ level: level(heldBefore()), next: wild(), roll: s.rolls || 1, bar, bars: party ? partyBars() : 1, hits });
+  }
+
   function diceView() {
-    const s = game, free = freeRolls();
+    const s = game;
     if (!s.roll.length) {
       const n = s.phase === 'cleared' || s.phase === 'ended' ? 0 : K.DICE - s.kept.length;
       return `<div class="dice" aria-hidden="true">${'<span class="die blank"></span>'.repeat(n)}</div>`;
     }
     return `<div class="dice ${animate === 'roll' ? 'rolling' : ''}" role="group" aria-label="Rolled dice">${s.roll.map((v, i) =>
-      free && s.selected.includes(i) ? `<span class="die won" style="--i:${i}" role="img" aria-label="${v}, scores">${Art.die(v)}</span>`
-        : s.selected.includes(i) ? '<span class="die blank"></span>'
+      s.selected.includes(i) ? '<span class="die blank"></span>'
         : `<button class="die" data-act="toggle" data-i="${i}" data-key="die-${i}" style="--i:${i}"
         aria-label="Set aside ${v}" ${K.canToggle(s, i) && mayAct() ? '' : 'disabled'}>${Art.die(v)}</button>`).join('')}</div>`;
   }
@@ -386,7 +446,7 @@
     const btn = (act, label, primary, off) =>
       `<button class="btn ${primary ? 'primary' : ''}" data-act="${act}" data-key="${primary ? 'main' : act}" ${off ? 'disabled' : ''}>${label}</button>`;
     const pts = fmt(K.turnPoints(s));
-    if (freeRolls() && !(guest && linkStatus !== 'on')) return '<p class="wait free">The dice roll by themselves until nothing scores.</p>';
+    if ((freeRolls() || spinning()) && !(guest && linkStatus !== 'on')) return `<p class="btn running"><span>Free roll ${s.rolls || 1}</span></p>`;
     if (!mayAct()) {
       const who = esc(s.players[s.current].name);
       if (guest && linkStatus !== 'on') return `<p class="wait">${STATUS[linkStatus] || ''}</p>`;
@@ -418,14 +478,14 @@
   function gameView() {
     const s = game, last = lastTurn();
     const sheet = !s.cards || linked(); // the card is showing on another device
-    const before = freeRolls() && s.selected.length ? fmt(K.turnPoints({ ...s, selected: [] })) : ''; // shown until the dice have landed
+    const slot = slots() && !sheet, before = slot && animate === 'roll' && s.selected.length ? fmt(heldBefore()) : '', now = slot ? (animate === 'roll' ? level(heldBefore()) : wild()) : 0; // shown until the dice have landed
     const points = before ? `<i class="swap"><i class="was" aria-hidden="true">${before}</i><i class="now-is">${fmt(K.turnPoints(s))}</i></i>` : s.phase === 'ended' ? fmt(s.result.gained) : s.own ? turnFigure() : fmt(K.turnPoints(s));
-    return `${topbar()}<main class="table ${sheet ? 'writer' : ''} ${freeRolls() ? 'free' : ''} ${freeRolls() && animate === 'roll' ? 'landing' : ''}">
-      ${scoresView(s, pending())}
+    return `${topbar()}<main class="table ${sheet ? 'writer' : ''} ${slot ? 'slots' : ''} ${before ? 'landing' : ''}" ${slot ? `data-wild="${now}" style="--n:${now};--gap:${pace()}ms"` : ''}>
+      ${slot && spinning() ? scoresView({ ...s, players: s.players.map((p, i) => (i === s.current && s.phase === 'ended' ? { ...p, score: p.score - s.result.gained } : p)) }, heldBefore()) : scoresView(s, pending())}
       <section class="stage" aria-label="${sheet ? 'Current player' : 'Current card'}">${sheet ? sheetView() : cardView(s.card, stampText())}</section>
       <section class="play" aria-label="Your turn">
         ${!sheet ? `<div class="status"><p>${last ? `<small>${esc(last)}</small>` : ''}${esc(message())}</p><div class="turn"><span>This turn</span><b>${points}</b></div></div>` : ''}
-        ${s.own ? ownTools() + (needsKeys() ? keypadView() : '') : diceView() + trayView()}
+        ${s.own ? ownTools() + (needsKeys() ? keypadView() : '') : slot ? reelsView() : diceView() + trayView()}
         <div class="actions">${actionsView()}</div>
       </section></main>`;
   }
@@ -778,7 +838,7 @@
     if (key === freeKey) return;
     clearTimeout(freeTimer);
     freeKey = key;
-    if (key) freeTimer = setTimeout(freeRoll, K.completesSix(game) ? 3000 : FREE); // time to celebrate a Kaikki
+    if (key) freeTimer = setTimeout(freeRoll, pace() * (K.completesSix(game) ? partyBars() : 1)); // time to celebrate a Kaikki
   }
   function freeRoll() {
     if (document.querySelector('dialog[open]')) freeTimer = setTimeout(freeRoll, 1000);
@@ -797,7 +857,7 @@
     const again = now && seen && now.place === seen.place && now.count > seen.count && did !== 'undo';
     seen = now;
     if (animate === 'card' && !again) document.getElementById('burst').replaceChildren();
-    if (again) celebrate(now.card, animate === 'roll' ? 550 : 0);
+    if (again) celebrate(now.card, animate !== 'roll' ? 0 : slots() ? pace() * 0.7 : 550, slots() ? pace() * (partyBars() - 0.75) : 2200);
   }
   // The turn is lost: the sad trombone, after the dice have landed or the till has rung
   let lossKey = null, cashAt = -5000;
@@ -879,7 +939,7 @@
     if (now && scores && now.length === scores.length && did !== 'undo' && now.some((n, i) => n > scores[i])) {
       const gained = Math.max(...now.map((n, i) => n - scores[i]));
       const pay = () => { Sound.cash(); throwBerries(gained); };
-      if (animate === 'roll') setTimeout(pay, 900); else pay(); // free rolls: once the last dice have landed
+      if (animate === 'roll') setTimeout(pay, game && slots() ? pace() * 0.7 : 900); else pay(); // free rolls: once the last dice have landed
       cashAt = performance.now();
     }
     scores = now;
@@ -891,16 +951,16 @@
   }
   Sound.onChange(updateSoundHint);
   let burstTimer = 0;
-  function celebrate(card, delay) {
+  function celebrate(card, delay, long = 2200) {
     const box = document.getElementById('burst'), worth = bonusText(card);
     Sound.jackpot(delay / 1000);
-    box.innerHTML = `<div class="burst" style="--wait:${delay}ms">${Array.from({ length: 34 }, (_, i) => {
+    box.innerHTML = `<div class="burst" style="--wait:${delay}ms;--long:${long}ms">${Array.from({ length: 34 }, (_, i) => {
       const angle = (i / 34) * Math.PI * 2 + Math.random() * 0.3, far = 28 + Math.random() * 34;
       return `<span class="piece" style="--x:${(Math.cos(angle) * far).toFixed(1)}vmax;--y:${(Math.sin(angle) * far).toFixed(1)}vmax;--r:${Math.round(Math.random() * 720 - 360)}deg;--s:${(0.7 + Math.random() * 0.9).toFixed(2)};--late:${Math.round(Math.random() * 260)}ms">${Art.piece(card.type, i)}</span>`;
     }).join('')}<strong>KAIKKI!${worth ? `<small>${worth}</small>` : ''}</strong></div>`;
     document.body.classList.add('hop');
     clearTimeout(burstTimer);
-    burstTimer = setTimeout(() => { box.replaceChildren(); document.body.classList.remove('hop'); }, delay + 2300);
+    burstTimer = setTimeout(() => { box.replaceChildren(); document.body.classList.remove('hop'); }, delay + long + 100);
   }
 
   function render() {
@@ -914,7 +974,11 @@
     noticeWin();
     preparePicture();
     updateSoundHint();
-    if (animate === 'roll' && game) Sound.dice(game.roll.length);
+    if (animate === 'roll' && game) {
+      Sound.dice(game.roll.length);
+      if (slots()) playSlots();
+    }
+    updateWild();
     const key = document.activeElement && document.activeElement.dataset.key;
     const strip = app.querySelector('.scores');
     const scroll = strip ? strip.scrollLeft : 0;

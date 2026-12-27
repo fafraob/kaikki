@@ -72,6 +72,59 @@ const Sound = (() => {
     },
   };
 
+  // Northern Lights: a tune of our own. One bar for every roll; each level adds instruments and raises the key.
+  const hz = (n) => 440 * 2 ** ((n - 69) / 12);
+  function kick(c, to, at, loud) {
+    const osc = c.createOscillator(), gain = c.createGain();
+    osc.frequency.setValueAtTime(130, at);
+    osc.frequency.exponentialRampToValueAtTime(46, at + 0.11);
+    gain.gain.setValueAtTime(loud, at);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.2);
+    osc.connect(gain).connect(to);
+    osc.start(at);
+    osc.stop(at + 0.22);
+  }
+  const KEYS = [60, 60, 62, 63, 65, 67];
+  function bar(c, to, at, level, chord, length) {
+    const [step, minor] = [[0, 0], [-3, 1], [5, 0], [7, 0]][chord % 4], root = KEYS[level] + step, third = minor ? 3 : 4, s = length / 16;
+    const chime = [0, third, 7, 12, 7, third, 7, 12];
+    for (let i = 0; i < 16; i++) tone(c, to, at + i * s, hz(root + 12 + chime[i % 8]), s * 1.6, 0.04 + level * 0.003, level > 2 ? 'square' : 'triangle');
+    for (let i = 0; i < 8; i++) tone(c, to, at + i * s * 2, hz(root - 24 + (i % 2 ? 12 : 0)), s * 1.9, 0.17, 'triangle');
+    for (let i = 0; i < 4; i++) {
+      knock(c, to, at + (i * 4 + 2) * s, 7000, 0.25);
+      if (level > 0) kick(c, to, at + i * 4 * s, 0.4);
+      if (level > 1 && i % 2) knock(c, to, at + i * 4 * s, 2000, 1);
+      if (level > 3) { knock(c, to, at + (i * 4 + 1) * s, 8000, 0.25); knock(c, to, at + (i * 4 + 3) * s, 8000, 0.25); }
+    }
+    if (level > 1) {
+      for (const [i, n] of [[0, 12], [3, 7], [6, 12], [8, 12 + third], [11, 12], [14, 19]]) {
+        tone(c, to, at + i * s, hz(root + 12 + n), s * 2.6, 0.08);
+        if (level > 2) tone(c, to, at + i * s, hz(root + 24 + n), s * 2, 0.03, 'square');
+        if (level > 3) brass(c, to, at + i * s, hz(root + n), s * 2, 0.06);
+      }
+    }
+    if (level > 4) for (let i = 0; i < 8; i++) bell(c, to, at + i * 2 * s, hz(root + 36 + chime[(i * 3) % 8]), 0.25, 0.05);
+  }
+  voices.tune = (c, to, at, { level, next, roll, bar: length, bars, hits }) => {
+    const music = c.createGain(), stop = length / 1.3;
+    music.gain.setValueAtTime(0.8, at);
+    if (bars > 1) { // step back for the jackpot
+      music.gain.setValueAtTime(0.8, at + length * 0.7);
+      music.gain.linearRampToValueAtTime(0.4, at + length * 0.8);
+      music.gain.linearRampToValueAtTime(0.8, at + length * bars);
+    }
+    music.connect(to);
+    for (let i = 0; i < bars; i++) bar(c, music, at + i * length, i ? next : level, roll - 1, length);
+    hits.forEach((reel, i) => bell(c, to, at + (0.36 + reel * 0.095) * stop, hz(KEYS[level] + 24 + [0, 4, 7, 12, 16, 19][i]), 0.5, 0.1)); // a reel that scores
+    if (next > level && bars === 1) for (let i = 0; i < 6; i++) tone(c, to, at + length * (0.7 + i * 0.05), hz(KEYS[next] + 12 + [0, 4, 7, 12, 16, 19][i]), 0.2, 0.08, 'square'); // one level up
+  };
+  voices.finale = (c, to, at, level) => {
+    const root = KEYS[level];
+    [-12, 0, 4, 7, 12, 16, 24].forEach((n, i) => tone(c, to, at + i * 0.05, hz(root + n), 1.4 + level * 0.2, 0.1));
+    if (level > 2) [0, 4, 7].forEach((n) => brass(c, to, at + 0.35, hz(root + n), 1.1, 0.13));
+    if (level > 3) clip(c, to, at + 0.4, 'cheer', 0.6);
+  };
+
   // A struck metal bell: its overtones are not in tune with each other, and the high ones fade first
   function bell(c, to, at, pitch, length, loud) {
     [[1, 1, 1], [2.02, 0.75, 0.5], [2.76, 0.6, 0.45], [4.1, 0.35, 0.25], [5.4, 0.2, 0.2]].forEach(([ratio, hold, level]) => tone(c, to, at, pitch * ratio, length * hold, loud * level, 'sine'));
@@ -173,5 +226,7 @@ const Sound = (() => {
     fail: (delay) => play('fail', delay),
     win: (delay) => play('win', delay),
     jackpot: (delay) => play('jackpot', delay),
+    tune: (what) => play('tune', 0, what),
+    finale: (level, delay) => play('finale', delay, level),
   };
 })();
