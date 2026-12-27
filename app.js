@@ -7,9 +7,10 @@
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
-  const VERSION = 12; // raise together with ?v= in index.html, so that no device mixes old and new files
+  const VERSION = 13; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
   const ME = 'kaikki.me';
+  const FREE = 2000; // Northern Lights: time between two free rolls
   const AUTO = 5000; // on-screen dice: a result moves on by itself after this time
   const STAY = ['snow', 'bust', 'lights']; // results that stay on screen for a moment, or until Next is tapped; with own dice only snow does
 
@@ -61,7 +62,10 @@
 
   // Games saved by an earlier version
   function upgrade(s) {
-    if (s.version === 5) return s;
+    if (s.version === 5) {
+      if (!s.own && s.card && s.card.type === 'lights' && s.phase === 'select') s.selected = K.everyScoringDie(s); // for a while these dice were chosen by hand
+      return s;
+    }
     if (s.version === 4) {
       s.version = 5;
       if (s.own) { s.carried += s.dicePoints; s.dicePoints = 0; } // points were collected bit by bit
@@ -263,12 +267,16 @@
     return outcome(s.last, s.players[s.last.player].name);
   }
 
+  // Northern Lights with dice on screen: after the first tap the dice roll by themselves until nothing scores
+  const freeRolls = () => Boolean(game) && !game.own && game.card.type === 'lights' && (game.phase === 'select' || (game.phase === 'roll' && game.cleared > 0));
+
   function message() {
     const s = game, who = s.players[s.current].name;
+    if (freeRolls() && !(guest && linkStatus !== 'on')) return `Free roll ${s.rolls || 1}`;
     if (s.phones && (s.phase === 'roll' || s.phase === 'select')) {
       if (guest && linkStatus !== 'on') return 'Connection lost. Trying again…';
       if (!mayAct()) return isAway(s.current) ? `${who}’s phone is not connected.` : s.phase === 'select' ? `${who} is choosing dice.` : `${who} is about to roll.`;
-      if (s.phase === 'roll' && !s.cleared) return `Your turn, ${who}. Roll the dice.`;
+      if (s.phase === 'roll' && !s.cleared) return `Your turn, ${who}. ${s.card.type === 'lights' ? 'Start your free rolls!' : 'Roll the dice.'}`;
     }
     switch (s.phase) {
       case 'enter': {
@@ -291,7 +299,7 @@
       }
       case 'roll':
         if (s.cleared) return s.card.type === 'midsummer' ? 'Kaikki! Once more to win the game.' : 'Kaikki! Roll all six again.';
-        return `${who}, roll the dice.`;
+        return s.card.type === 'lights' ? `${who}, start your free rolls!` : `${who}, roll the dice.`;
       case 'select':
         if (K.completesSix(s)) return 'Kaikki! Roll all six again.';
         if (s.selected.length) return K.canBank(s) ? 'Bank your points or roll on.' : 'Roll on. You can’t stop yet.';
@@ -306,13 +314,14 @@
   }
 
   function diceView() {
-    const s = game;
+    const s = game, free = freeRolls();
     if (!s.roll.length) {
       const n = s.phase === 'cleared' || s.phase === 'ended' ? 0 : K.DICE - s.kept.length;
       return `<div class="dice" aria-hidden="true">${'<span class="die blank"></span>'.repeat(n)}</div>`;
     }
     return `<div class="dice ${animate === 'roll' ? 'rolling' : ''}" role="group" aria-label="Rolled dice">${s.roll.map((v, i) =>
-      s.selected.includes(i) ? '<span class="die blank"></span>'
+      free && s.selected.includes(i) ? `<span class="die won" style="--i:${i}" role="img" aria-label="${v}, scores">${Art.die(v)}</span>`
+        : s.selected.includes(i) ? '<span class="die blank"></span>'
         : `<button class="die" data-act="toggle" data-i="${i}" data-key="die-${i}" style="--i:${i}"
         aria-label="Set aside ${v}" ${K.canToggle(s, i) && mayAct() ? '' : 'disabled'}>${Art.die(v)}</button>`).join('')}</div>`;
   }
@@ -371,6 +380,7 @@
     const btn = (act, label, primary, off) =>
       `<button class="btn ${primary ? 'primary' : ''}" data-act="${act}" data-key="${primary ? 'main' : act}" ${off ? 'disabled' : ''}>${label}</button>`;
     const pts = fmt(K.turnPoints(s));
+    if (freeRolls() && !(guest && linkStatus !== 'on')) return '<p class="wait free">The dice roll by themselves until nothing scores.</p>';
     if (!mayAct()) {
       const who = esc(s.players[s.current].name);
       if (guest && linkStatus !== 'on') return `<p class="wait">${STATUS[linkStatus] || ''}</p>`;
@@ -388,13 +398,12 @@
       const kaikki = `<button class="btn kaikki" data-act="kaikki" data-key="kaikki" ${K.canKaikki(s, Number(entry)) ? '' : 'disabled'}>${label}</button>`;
       return none + kaikki + (needsKeys() ? bank : '');
     }
-    if (s.phase === 'roll') return btn('roll', 'Roll six dice', true);
+    if (s.phase === 'roll') return btn('roll', s.card.type === 'lights' ? 'Start free rolls' : 'Roll six dice', true);
     if (s.phase === 'cleared') return btn('draw', 'Risk a new card') + btn('bank', `Bank ${pts}`, true);
     if (s.phase === 'ended') {
       const next = s.players[(s.current + 1) % s.players.length].name;
       return btn('next', `Next: ${esc(next)}`, true).replace('btn primary', `btn primary ${counting()}`);
     }
-    if (K.completesSix(s)) return btn('rollAll', 'Roll all six again', true); // a Northern Lights turn saved before its dice could be chosen
     const left = K.DICE - s.kept.length - s.selected.length;
     return (K.CARDS[s.card.type].canStop ? btn('bank', K.canBank(s) ? `Bank ${pts}` : 'Bank', false, !K.canBank(s)) : '') +
       btn('roll', s.selected.length ? `Roll ${left} ${left === 1 ? 'die' : 'dice'}` : 'Roll again', true, !K.canRoll(s));
@@ -403,8 +412,9 @@
   function gameView() {
     const s = game, last = lastTurn();
     const sheet = !s.cards || linked(); // the card is showing on another device
-    const points = s.phase === 'ended' ? fmt(s.result.gained) : s.own ? turnFigure() : fmt(K.turnPoints(s));
-    return `${topbar()}<main class="table ${sheet ? 'writer' : ''}">
+    const before = freeRolls() && s.selected.length ? fmt(K.turnPoints({ ...s, selected: [] })) : ''; // shown until the dice have landed
+    const points = before ? `<i class="swap"><i class="was" aria-hidden="true">${before}</i><i class="now-is">${fmt(K.turnPoints(s))}</i></i>` : s.phase === 'ended' ? fmt(s.result.gained) : s.own ? turnFigure() : fmt(K.turnPoints(s));
+    return `${topbar()}<main class="table ${sheet ? 'writer' : ''} ${freeRolls() ? 'free' : ''} ${freeRolls() && animate === 'roll' ? 'landing' : ''}">
       ${scoresView(s, pending())}
       <section class="stage" aria-label="${sheet ? 'Current player' : 'Current card'}">${sheet ? sheetView() : cardView(s.card, stampText())}</section>
       <section class="play" aria-label="Your turn">
@@ -738,6 +748,20 @@
     else if (!isDeck() && game && game.phase === 'ended') nextTurn();
   }
 
+  // The free rolls of Northern Lights. Only the device that keeps the game rolls; the others watch.
+  let freeKey = '', freeTimer = 0;
+  function updateFree() {
+    const key = !isDeck() && !guest && freeRolls() ? String(rev) : '';
+    if (key === freeKey) return;
+    clearTimeout(freeTimer);
+    freeKey = key;
+    if (key) freeTimer = setTimeout(freeRoll, K.completesSix(game) ? 3000 : FREE); // time to celebrate a Kaikki
+  }
+  function freeRoll() {
+    if (document.querySelector('dialog[open]')) freeTimer = setTimeout(freeRoll, 1000);
+    else if (!isDeck() && freeRolls()) makeMove(K.completesSix(game) ? 'rollAll' : 'roll');
+  }
+
   // All six dice set aside: burst and jackpot, once, on every device that shows the game
   let seen = null; // { place, count } at the last render
   function noticeKaikki() {
@@ -830,8 +854,9 @@
   function noticeBank() {
     const s = isDeck() ? deckCode() && remote : game, now = s ? s.players.map((p) => p.score) : null;
     if (now && scores && now.length === scores.length && did !== 'undo' && now.some((n, i) => n > scores[i])) {
-      Sound.cash();
-      throwBerries(Math.max(...now.map((n, i) => n - scores[i])));
+      const gained = Math.max(...now.map((n, i) => n - scores[i]));
+      const pay = () => { Sound.cash(); throwBerries(gained); };
+      if (animate === 'roll') setTimeout(pay, 900); else pay(); // free rolls: once the last dice have landed
       cashAt = performance.now();
     }
     scores = now;
@@ -859,6 +884,7 @@
     waiting = false;
     updateLink();
     updateAuto();
+    updateFree();
     noticeKaikki();
     noticeBank();
     noticeLoss();

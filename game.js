@@ -127,7 +127,7 @@
 
   function canToggle(s, i) {
     if (s.phase !== 'select') return false;
-    if (!dieScores(s, i)) return false;
+    if (s.card.type === 'lights' || !dieScores(s, i)) return false; // Northern Lights takes every scoring die itself
     const v = s.roll[i];
     if (s.selected.includes(i)) return true;
     if (s.card.type === 'trail') return !selectedValues(s).includes(v); // one die per number
@@ -149,6 +149,16 @@
     s.selected = on ? s.selected.filter((j) => !group.includes(j)) : [...s.selected, ...group];
   }
 
+  function everyScoringDie(s) {
+    const picked = [];
+    for (let v = 1; v <= 6; v++) {
+      const idx = s.roll.map((_, j) => j).filter((j) => s.roll[j] === v);
+      const n = v === 1 || v === 5 ? idx.length : Math.floor(idx.length / 3) * 3;
+      picked.push(...idx.slice(0, n));
+    }
+    return picked;
+  }
+
   const selectedValues = (s) => s.selected.map((i) => s.roll[i]);
   const selectionPoints = (s) => (s.card && s.card.type === 'trail' ? 0 : scoreDice(selectedValues(s)) || 0);
   const completesSix = (s) => s.phase === 'select' && s.kept.length + s.selected.length === DICE;
@@ -166,6 +176,7 @@
     s.card = s.deck.pop();
     resetDice(s);
     s.cleared = 0;
+    s.rolls = 0; // with this card
     if (s.card.type === 'snow') end(s, 'snow', 0, s.carried);
     else s.phase = s.own ? 'enter' : 'roll';
   }
@@ -245,6 +256,8 @@
     s.roll = Array.from({ length: DICE - s.kept.length }, () => rng(6) + 1);
     s.selected = [];
     s.phase = 'select';
+    s.rolls = (s.rolls || 0) + 1;
+    if (s.card.type === 'lights') s.selected = everyScoringDie(s);
     if (!s.roll.some((_, i) => dieScores(s, i))) nothingScores(s);
     else if (s.roll.length === 1 && s.card.type !== 'lights' && s.carried + s.dicePoints >= 1000) statsOf(s).nerves = (statsOf(s).nerves || 0) + 1;
   }
@@ -396,7 +409,7 @@
   }
 
   return {
-    statsOf, randomInt, detachCards, DEFAULT_TARGET, DICE, MAX_PLAYERS, CARDS, newDeck, newGame, scoreDice, dieScores, canToggle, toggle,
+    statsOf, randomInt, everyScoringDie, detachCards, DEFAULT_TARGET, DICE, MAX_PLAYERS, CARDS, newDeck, newGame, scoreDice, dieScores, canToggle, toggle,
     canStopWith, canClearWith, canKaikki, kaikki, canBankOwn, bankOwn, canFail, fail, skip, canWin, cycleTides, winWithMidsummer, completesSix, turnPoints, leaders, draw, canRoll, roll, clearSix, canBank, bank, next,
   };
 });

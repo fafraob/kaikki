@@ -10,7 +10,7 @@
   const MOVES = ['roll', 'rollAll', 'toggle', 'draw', 'bank', 'undo', 'next']; // what a phone may ask for
   const PHASES = ['roll', 'select', 'cleared', 'ended', 'over'];
   const ENDS = ['banked', 'lights', 'snow', 'bust', 'skip', 'midsummer'];
-  const FIELDS = ['target', 'current', 'phase', 'card', 'roll', 'selected', 'kept', 'dicePoints', 'carried', 'tides', 'cleared', 'kaikki', 'result', 'last', 'winners'];
+  const FIELDS = ['target', 'current', 'phase', 'card', 'roll', 'selected', 'kept', 'dicePoints', 'carried', 'tides', 'cleared', 'rolls', 'kaikki', 'result', 'last', 'winners'];
 
   const text = (v, n) => (typeof v === 'string' ? v : '').slice(0, n);
   const num = (v) => (Number.isFinite(v) ? v : 0);
@@ -48,7 +48,7 @@
       card: m.card.type === 'berries' ? { type: 'berries', value } : { type: m.card.type },
       roll, kept: dice(m.kept),
       selected: list(m.selected).filter((i) => Number.isInteger(i) && i >= 0 && i < roll.length),
-      dicePoints: num(m.dicePoints), carried: num(m.carried), tides: num(m.tides), cleared: num(m.cleared),
+      dicePoints: num(m.dicePoints), carried: num(m.carried), tides: num(m.tides), cleared: num(m.cleared), rolls: num(m.rolls),
       kaikki: isCard(m.kaikki) ? { type: m.kaikki.type, value: num(m.kaikki.value), from: num(m.kaikki.from), to: num(m.kaikki.to) } : null,
       result, last: end(m.last) && isPlayer(m.last.player) ? { ...end(m.last), player: m.last.player } : null,
       winners: winners.length ? winners : null,
