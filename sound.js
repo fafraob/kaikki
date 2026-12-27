@@ -1,9 +1,9 @@
 /* Sound effects: real dice, coins and a cheering crowd, with bells and brass made in the browser. */
 const Sound = (() => {
   'use strict';
-  const KEY = 'kaikki.sound';
-  let on = true, ctx = null, out = null, changed = () => {};
-  try { on = localStorage.getItem(KEY) !== 'off'; } catch { /* private mode */ }
+  // Off whenever the page opens. The tap that turns it on is also the tap that browsers ask for before they play sound.
+  let on = false, ctx = null, out = null, changed = () => {};
+  let born = 0, asleep = false, mark = null; // when ctx was made; the page was in the background; its clock at the last tap
 
   // One short, fading noise: a die hitting the table or its neighbour
   function knock(c, to, at, pitch, loud) {
@@ -158,15 +158,15 @@ const Sound = (() => {
   }
 
   // Real recordings, see sounds/CREDITS.md. Until they are loaded, dice and coins are generated.
-  const clips = {};
-  let loading = false;
-  function load(c) {
-    if (loading) return;
-    loading = true;
+  const clips = {}, asked = {};
+  function load() {
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext, reader = new Offline(1, 1, 44100); // reads on, even if the sound is turned off meanwhile
     for (const name of ['dice-1', 'dice-2', 'dice-3', 'die', 'coins', 'coin', 'cheer']) {
+      if (asked[name]) continue;
+      asked[name] = true;
       fetch(`sounds/${name}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(name))))
-        .then((data) => new Promise((done, failed) => { c.decodeAudioData(data, done, failed); }))
-        .then((buffer) => { clips[name] = buffer; }, () => { /* opened as a file, or offline */ });
+        .then((data) => new Promise((done, failed) => { reader.decodeAudioData(data, done, failed); }))
+        .then((buffer) => { clips[name] = buffer; }, () => { asked[name] = false; /* opened as a file, or offline: try again later */ });
     }
   }
   function clip(c, to, at, name, loud = 1, speed = 1) {
@@ -184,29 +184,45 @@ const Sound = (() => {
     for (let i = 0; i < 3; i++) tone(c, to, at + i * 0.04, 2500 + Math.random() * 1500, 0.1, 0.07, 'sine');
   }
 
-  // Browsers only allow sound after a tap on the page, and may stop it again while the phone is locked
-  function unlock() {
+  // Phones put the sound to sleep: when the screen locks, during a call, in another app. Waking it up does not always
+  // work, and sometimes it only claims to be awake. So the next tap then makes a new one, as muting and unmuting did.
+  const touch = matchMedia('(pointer: coarse)').matches;
+  function open() {
     const Context = window.AudioContext || window.webkitAudioContext;
-    if (!on || !Context) return;
-    if (!ctx) {
-      // iPhones: play even if the silent switch is on, since the game has its own mute button
-      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iPhones */ }
-      ctx = new Context();
-      ctx.onstatechange = () => changed();
-      out = ctx.createDynamicsCompressor();
-      out.connect(ctx.destination);
-      load(ctx);
-    }
-    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+    if (!Context) return;
+    if (ctx) ctx.close().catch(() => {});
+    // iPhones: play even if the silent switch is on, since the game has its own mute button
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* older iPhones */ }
+    const mine = ctx = new Context();
+    born = performance.now();
+    asleep = false;
+    mark = null;
+    mine.onstatechange = () => { if (mine === ctx) { mark = null; changed(); } };
+    out = mine.createDynamicsCompressor();
+    out.connect(mine.destination);
+    load();
+    mine.resume().catch(() => {});
   }
-  for (const type of ['pointerup', 'click', 'keydown']) addEventListener(type, unlock, true);
+  const stuck = () => Boolean(mark) && performance.now() - mark.at > 400 && ctx.currentTime - mark.time < 0.05; // says it plays, but its clock stands still
+  function tapped() {
+    if (!on) return;
+    if (!ctx || (performance.now() - born > 700 && (ctx.state !== 'running' || (asleep && touch) || stuck()))) open();
+    if (ctx && ctx.state === 'running') mark = { at: performance.now(), time: ctx.currentTime };
+  }
+  for (const type of ['pointerup', 'click', 'keydown']) addEventListener(type, tapped, true);
+  function back() {
+    if (document.hidden || !ctx) return;
+    asleep = true;
+    mark = null;
+    ctx.resume().then(changed, changed);
+  }
+  document.addEventListener('visibilitychange', back);
+  addEventListener('pageshow', back);
 
   function play(name, delay = 0, ...more) {
-    if (!on || document.hidden) return;
-    unlock();
-    if (!ctx) return;
-    const asked = performance.now();
-    const go = () => { if (on && performance.now() - asked < 400) voices[name](ctx, out, ctx.currentTime + 0.01 + delay, ...more); };
+    if (!on || !ctx || document.hidden) return;
+    const mine = ctx, asked = performance.now();
+    const go = () => { if (on && mine === ctx && performance.now() - asked < 400) voices[name](ctx, out, ctx.currentTime + 0.01 + delay, ...more); };
     if (ctx.state === 'running') go(); else ctx.resume().then(go, () => {});
   }
 
@@ -214,12 +230,11 @@ const Sound = (() => {
     voices,
     isOn: () => on,
     // Sound is wanted, but the browser still waits for a tap
-    isBlocked() { unlock(); return Boolean(on && ctx && ctx.state !== 'running'); },
+    isBlocked: () => Boolean(on && ctx && ctx.state !== 'running'),
     onChange(f) { changed = f; },
     toggle() {
       on = !on;
-      try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* same */ }
-      if (on) { unlock(); play('dice', 0, 2); } else if (ctx) { ctx.close(); ctx = null; } // silent at once
+      if (on) { open(); play('dice', 0, 2); } else if (ctx) { ctx.close().catch(() => {}); ctx = null; } // silent at once
     },
     dice: (count) => play('dice', 0, count),
     cash: () => play('cash'),

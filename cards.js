@@ -1,6 +1,7 @@
 /* The winner's card, drawn as one self-contained SVG, so that it can also be saved as a picture. */
 const Cards = (() => {
   'use strict';
+  const { T } = Lang;
   // Outlines by level: plain card, shield, crowned shield, winged shield
   const SHAPES = [
     'M84 34H516Q564 34 564 82V778Q564 826 516 826H84Q36 826 36 778V82Q36 34 84 34Z',
@@ -11,7 +12,7 @@ const Cards = (() => {
   const JEWELS = [[36, 44], [188, 36], [300, 16], [412, 36], [564, 44]]; // on the points of the crown
   const INK = '#1d2f36', SNOW = '#f7f8f5', SPRUCE = '#24505a', BERRY = '#b93a45', SUN = '#e5b13f', LEAF = '#5f8a72';
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  const fmt = (n) => n.toLocaleString('en-US');
+  const fmt = Lang.number;
   const bare = (svg) => svg.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
 
   // Building blocks. Pictures use the space 0 0 320 240 and run on beyond it.
@@ -136,16 +137,16 @@ const Cards = (() => {
     return `${tier === 3 ? `<g class="rainbow" opacity=".22"><rect x="-600" y="-100" width="1800" height="1060" fill="url(#${u}r)"/></g>` : ''}<rect width="600" height="${tier === 3 ? 860 : 494}" fill="url(#${u}p)" opacity="${[0.2, 0.24, 0.26][tier - 1]}"/><g class="shine">${bands}</g>` +
       (tier > 1 ? [[92, 420], [520, 130], [480, 440], [220, 100], [540, 300], [76, 300]].slice(0, tier === 3 || golden ? 6 : 3).map(([x, y], i) => `<g class="spark" style="--i:${i}">${star(x, y, tier === 3 ? 1 : 0.8, '#ffffff')}</g>`).join('') : '');
   }
-  const when = (at) => { const d = new Date(at || Date.now()); return `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`; };
+  const when = (at) => Lang.date(new Date(at || Date.now()));
 
   function draw(a) {
     const award = Awards.byId(a.id), tier = award.tier, u = `card${count++}`, shine = a.golden ? Math.max(tier, 2) : tier;
     const [panel, ink, soft, big, plain] = a.golden ? [`url(#${u}g)`, ...GOLD_INK, SUN] : COLOURS[a.id];
     const edge = EDGES[shine] ? `url(#${u}e)` : plain, size = Math.min(66, 760 / Math.max(a.name.length, 1));
     const [kaikkis, best, points, turns, lost, failed] = a.numbers;
-    const stats = [[kaikkis, kaikkis === 1 ? 'Kaikki' : 'Kaikkis'], [best, 'best turn'], [points, 'points'], [turns, turns === 1 ? 'turn' : 'turns'], [lost, 'lost'], [failed, 'failed']];
+    const stats = [[kaikkis, kaikkis === 1 ? T('Kaikki') : T('Kaikkis')], [best, T('best turn')], [points, T('points')], [turns, turns === 1 ? T('turn') : T('turns')], [lost, T('lost')], [failed, T('failed')]];
     const shape = SHAPES[tier], full = tier === 3, veil = a.golden ? '#f6d98a' : panel; // legendary pictures fill the whole card
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 860" role="img" aria-label="${esc(`${Awards.TIERS[tier].name} card, ${Awards.fullTitle(a)}: ${a.name}, rating ${a.rating}`)}" font-family="Avenir Next, Avenir, Century Gothic, URW Gothic, Nunito, Segoe UI, sans-serif">
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 860" role="img" aria-label="${esc(T('{0} card, {1}: {2}, rating {3}', T(Awards.TIERS[tier].name), Awards.fullTitle(a), a.name, a.rating))}" font-family="Avenir Next, Avenir, Century Gothic, URW Gothic, Nunito, Segoe UI, sans-serif">
       <defs>${pattern(u, a.foil || 0)}<clipPath id="${u}"><path d="${shape}"/></clipPath><clipPath id="${u}b"><circle r="27"/></clipPath>
         <linearGradient id="${u}w"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".6"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
         <linearGradient id="${u}r" x1="0" y1="0" x2=".34" y2=".2" spreadMethod="repeat">${stops(EDGES[3])}</linearGradient>

@@ -1,37 +1,40 @@
 /* Kaikki: screen and input. Rules live in game.js. */
 (() => {
   'use strict';
-  const K = Kaikki;
+  const K = Kaikki, { T, N } = Lang;
   const app = document.getElementById('app');
   const live = document.getElementById('live');
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
-  const VERSION = 15; // raise together with ?v= in index.html, so that no device mixes old and new files
+  const VERSION = 16; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
   const ME = 'kaikki.me';
   // Northern Lights: the more points, the wilder and faster. Level 0 to 5, and the time between two free rolls.
   const WILD = [300, 600, 1000, 1500, 2500], PACE = [1300, 1200, 1100, 1000, 950, 900];
-  const CHEERS = ['', 'Nice!', 'Great!', 'Wow!', 'Incredible!', 'Unstoppable!'];
+  const CHEERS = [N(''), N('Nice!'), N('Great!'), N('Wow!'), N('Incredible!'), N('Unstoppable!')];
   const AUTO = 5000; // on-screen dice: a result moves on by itself after this time
   const STAY = ['snow', 'bust', 'lights']; // results that stay on screen for a moment, or until Next is tapped; with own dice only snow does
 
   const CARD_TEXT = {
-    berries: { big: (c) => `+${c.value}`, rule: (c) => `Set aside all six dice to add ${c.value} points.` },
-    echo: { big: () => '×2', rule: () => 'Set aside all six dice to double this turn’s points.' },
-    snow: { big: () => 'Turn over', rule: () => 'Your turn ends here and its points are lost.' },
-    lights: { big: () => 'Keep it all', rule: () => 'Keep rolling until nothing scores. You keep every point!' },
-    tide: { big: () => '+/− 1,000', rule: () => 'Set aside all six: +1,000 for you, −1,000 for the leader. No stopping.' },
-    trail: { big: () => '2,000', rule: () => 'Collect 1, 2, 3, 4, 5 and 6 for 2,000 points. No stopping.' },
-    midsummer: { big: () => 'Win it all', rule: () => 'Set aside all six dice twice in a row to win the game. No stopping.' },
+    berries: { big: (c) => `+${c.value}`, rule: (c) => T('Set aside all six dice to add {0} points.', c.value) },
+    echo: { big: () => '×2', rule: () => T('Set aside all six dice to double this turn’s points.') },
+    snow: { big: () => T('Turn over'), rule: () => T('Your turn ends here and its points are lost.') },
+    lights: { big: () => T('Keep it all'), rule: () => T('Keep rolling until nothing scores. You keep every point!') },
+    tide: { big: () => `+/− ${fmt(1000)}`, rule: () => T('Set aside all six: +{0} for you, −{0} for the leader. No stopping.', fmt(1000)) },
+    trail: { big: () => fmt(2000), rule: () => T('Collect 1, 2, 3, 4, 5 and 6 for {0} points. No stopping.', fmt(2000)) },
+    midsummer: { big: () => T('Win it all'), rule: () => T('Set aside all six dice twice in a row to win the game. No stopping.') },
   };
   const CARD_LIST = [
-    [{ type: 'berries', value: 300 }, '25, five each of 200 to 600', 'Adds the points shown if you set aside all six dice.'],
+    [{ type: 'berries', value: 300 }, N('25, five each of 200 to 600'), N('Adds the points shown if you set aside all six dice.')],
     [{ type: 'echo' }, '5'], [{ type: 'snow' }, '10'], [{ type: 'lights' }, '5'],
     [{ type: 'tide' }, '5'], [{ type: 'trail' }, '5'], [{ type: 'midsummer' }, '1'],
   ];
 
-  const fmt = (n) => n.toLocaleString('en-US');
+  const fmt = Lang.number;
+  const cardName = (type) => T(K.CARDS[type].name);
+  // Names that nobody typed in are shown in this device's language
+  const nameFor = (n) => n.replace(/^(Player|Spieler) (\d+)$/, (_, word, i) => T('Player {0}', i));
   const esc = (t) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const store = {
     get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
@@ -46,7 +49,7 @@
   const setup = { names: [''], target: K.DEFAULT_TARGET, own: false, cards: true, phones: false, ...store.get(SETUP) }; // a name is text, or { name, id } for a joined phone
   // Start with one name. More names stay only if they were really typed in; a second one is added when the way to play needs it.
   if (!setup.phones || setup.own) {
-    const typedNames = setup.names.filter((n) => typeof n === 'string' && n.trim() && !/^Player \d+$/.test(n));
+    const typedNames = setup.names.filter((n) => typeof n === 'string' && n.trim() && !/^(Player|Spieler) \d+$/.test(n));
     setup.names = typedNames.length > 1 ? typedNames : [typedNames[0] || '', ...(setup.own ? [''] : [])];
   }
   // Steps that can be undone. On-screen games forget them at each roll, so nobody can take back a roll.
@@ -94,10 +97,11 @@
   }
 
   const STATUS = {
-    connecting: 'Connecting…', waiting: 'Waiting for the deck', missing: 'Looking for the score keeper…',
-    offline: 'No connection. Trying again…', on: 'Connected',
-    version: 'Different versions. Reload this page on all devices.',
+    connecting: N('Connecting…'), waiting: N('Waiting for the deck'), missing: N('Looking for the score keeper…'),
+    offline: N('No connection. Trying again…'), on: N('Connected'),
+    version: N('Different versions. Reload this page on all devices.'),
   };
+  const statusText = () => T(STATUS[linkStatus] || '');
   // The score keeper's game is linked to a deck screen, and that screen is there right now
   const linked = () => Boolean(game && game.remote && linkStatus === 'on');
 
@@ -121,14 +125,17 @@
     return history.length > 0 && (!game.phones || !game.players[lastActor()].id || isAway(lastActor()));
   }
 
-  const bell = () => `<button class="icon bell" data-act="sound" data-key="sound" aria-pressed="${Sound.isOn()}" aria-label="Sound" title="Sound ${Sound.isOn() ? 'on' : 'off'}">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17v-6a6 6 0 0 1 12 0v6l1.500 1.500h-15zM10 21h4"/>${Sound.isOn() ? '' : '<path d="M4 4l16 17"/>'}</svg></button>`;
-  const topbar = () => guest ? `<header class="top"><h1>Kaikki</h1><nav>
-    <button class="link" data-act="rules">Rules</button><button class="link" data-act="quit">Leave</button>${bell()}</nav></header>` : `<header class="top"><h1>Kaikki</h1><nav>
-    ${game && game.remote ? `<button class="link ${linked() ? 'on' : 'off'}" data-act="showLink" aria-label="Card deck: ${STATUS[linkStatus] || ''}">Deck</button>` : ''}
-    ${game && game.phones ? `<button class="link ${game.players.some((p, i) => isAway(i)) ? 'off' : 'on'}" data-act="showLink" aria-label="Phones: show the code">Phones</button>` : ''}
-    <button class="link" data-act="rules">Rules</button>
-    ${game ? '<button class="link" data-act="leave">New<span class="more">&nbsp;game</span></button>' : ''}${bell()}</nav></header>`;
+  const speaker = () => `<button class="icon speaker" data-act="sound" data-key="sound" aria-pressed="${Sound.isOn()}" aria-label="${T('Sound')}" title="${Sound.isOn() ? T('Sound on') : T('Sound off')}">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 9.500v5h4l5 4v-13l-5 4z"/><path d="${Sound.isOn() ? 'M15.500 9.500a3.800 3.800 0 0 1 0 5M18 7a7.300 7.300 0 0 1 0 10' : 'M16 9.500l5 5M21 9.500l-5 5'}"/></svg></button>`;
+  // Before a game the other language is one tap away; during a game it is at the top of the rules
+  const other = () => (Lang.code() === 'de' ? 'en' : 'de');
+  const language = () => (game ? '' : `<button class="link" data-act="language" data-key="language" lang="${other()}">${other() === 'de' ? 'Deutsch' : 'English'}</button>`);
+  const topbar = () => guest ? `<header class="top"><h1>Kaikki</h1><nav>${language()}
+    <button class="link" data-act="rules">${T('Rules')}</button><button class="link" data-act="quit">${T('Leave')}</button>${speaker()}</nav></header>` : `<header class="top"><h1>Kaikki</h1><nav>${language()}
+    ${game && game.remote ? `<button class="link ${linked() ? 'on' : 'off'}" data-act="showLink" aria-label="${T('Card deck: {0}', statusText())}">${T('Deck')}</button>` : ''}
+    ${game && game.phones ? `<button class="link ${game.players.some((p, i) => isAway(i)) ? 'off' : 'on'}" data-act="showLink" aria-label="${T('Phones: show the code')}">${T('Phones')}</button>` : ''}
+    <button class="link" data-act="rules">${T('Rules')}</button>
+    ${game ? `<button class="link" data-act="leave" aria-label="${T('New game')}"><span class="more">${T('New game')}</span><span class="less">${T('New')}</span></button>` : ''}${speaker()}</nav></header>`;
 
   const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg>';
   const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>';
@@ -140,52 +147,52 @@
     return `${topbar()}<main class="setup">
       <div class="setup-art">${Art.card({ type: 'midsummer' })}</div>
       <form id="players">
-        <h2>Who’s playing?</h2>
-        <p class="hint">Has someone already started a game? <button type="button" class="link" data-act="joinGame">Join with a code</button></p>
-        <p>${lobby ? 'Type your own name. Players without a phone can play on this one.' : open ? 'Type your name, then choose below how the others play.' : 'Add 2 to 10 players.'} ${own ? 'Drag the handles to change the turn order.' : 'The turn order is shuffled when the game starts.'}</p>
+        <h2>${T('Who’s playing?')}</h2>
+        <p class="hint">${T('Has someone already started a game?')} <button type="button" class="link" data-act="joinGame">${T('Join with a code')}</button></p>
+        <p>${lobby ? T('Type your own name. Players without a phone can play on this one.') : open ? T('Type your name, then choose below how the others play.') : T('Add 2 to 10 players.')} ${own ? T('Drag the handles to change the turn order.') : T('The turn order is shuffled when the game starts.')}</p>
         <ul>${names.map((n, i) => `<li class="player ${own ? '' : 'plain'}">
-          ${own ? `<button type="button" class="icon grip" data-i="${i}" data-key="grip-${i}" aria-label="Move player ${i + 1}, use the up and down arrow keys">${GRIP}</button>` : ''}
-          ${n.id ? `<span class="guest">${esc(n.name)}<small>${[...phones.values()].includes(n.id) ? 'On their phone' : 'Not connected'}</small></span>` : `<input data-key="name-${i}" data-i="${i}" value="${esc(n)}" maxlength="16" aria-label="Player ${i + 1}" placeholder="Player ${i + 1}" autocomplete="off" enterkeyhint="next">`}
-          ${removable(n) ? `<button type="button" class="icon" data-act="remove" data-i="${i}" aria-label="Remove player ${i + 1}">${CROSS}</button>` : ''}
+          ${own ? `<button type="button" class="icon grip" data-i="${i}" data-key="grip-${i}" aria-label="${T('Move player {0}, use the up and down arrow keys', i + 1)}">${GRIP}</button>` : ''}
+          ${n.id ? `<span class="guest">${esc(n.name)}<small>${[...phones.values()].includes(n.id) ? T('On their phone') : T('Not connected')}</small></span>` : `<input data-key="name-${i}" data-i="${i}" value="${esc(n)}" maxlength="16" aria-label="${T('Player {0}', i + 1)}" placeholder="${T('Player {0}', i + 1)}" autocomplete="off" enterkeyhint="next">`}
+          ${removable(n) ? `<button type="button" class="icon" data-act="remove" data-i="${i}" aria-label="${T('Remove player {0}', i + 1)}">${CROSS}</button>` : ''}
         </li>`).join('')}</ul>
-        <button type="button" class="link" data-act="addPlayer" data-key="add" ${names.length >= K.MAX_PLAYERS ? 'disabled' : ''}>${lobby ? 'Add player without a phone' : 'Add player'}</button>
-        <fieldset><legend>Dice</legend><div class="choices">
-          ${choice('dice', 'screen', !own, 'On screen', 'Kaikki rolls for you')}
-          ${choice('dice', 'own', own, 'Your own', 'Roll real dice, type in the points')}
+        <button type="button" class="link" data-act="addPlayer" data-key="add" ${names.length >= K.MAX_PLAYERS ? 'disabled' : ''}>${lobby ? T('Add player without a phone') : T('Add player')}</button>
+        <fieldset><legend>${T('Dice')}</legend><div class="choices">
+          ${choice('dice', 'screen', !own, T('On screen'), T('Kaikki rolls for you'))}
+          ${choice('dice', 'own', own, T('Your own'), T('Roll real dice, type in the points'))}
         </div></fieldset>
-        ${own ? '' : `<fieldset><legend>Phones</legend><div class="choices">
-          ${choice('phones', 'one', !lobby && !open, 'Share this one', 'Pass it around')}
-          ${choice('phones', 'each', lobby, 'One each', 'The others join with a link or code')}
+        ${own ? '' : `<fieldset><legend>${T('Phones')}</legend><div class="choices">
+          ${choice('phones', 'one', !lobby && !open, T('Share this one'), T('Pass it around'))}
+          ${choice('phones', 'each', lobby, T('One each'), T('The others join with a link or code'))}
         </div></fieldset>`}
         ${lobby ? inviteView() : ''}
-        ${own ? `<fieldset><legend>Cards</legend><div class="choices">
-          ${choice('cards', 'here', cards, 'This device', 'Cards and scores together')}
-          ${choice('cards', 'away', !cards, 'Second device', 'This one only keeps score')}
-        </div>${cards ? '' : '<p class="hint">You’ll get a code to connect the second device when you start.</p>'}</fieldset>` : ''}
-        <div class="goal"><label for="target">Points to win</label><div class="stepper">
-          <button type="button" class="icon" data-act="less" aria-label="500 fewer points"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+        ${own ? `<fieldset><legend>${T('Cards')}</legend><div class="choices">
+          ${choice('cards', 'here', cards, T('This device'), T('Cards and scores together'))}
+          ${choice('cards', 'away', !cards, T('Second device'), T('This one only keeps score'))}
+        </div>${cards ? '' : `<p class="hint">${T('You’ll get a code to connect the second device when you start.')}</p>`}</fieldset>` : ''}
+        <div class="goal"><label for="target">${T('Points to win')}</label><div class="stepper">
+          <button type="button" class="icon" data-act="less" aria-label="${T('500 fewer points')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12"/></svg></button>
           <input id="target" name="target" type="number" inputmode="numeric" min="500" max="50000" step="50" required value="${target}">
-          <button type="button" class="icon" data-act="more" aria-label="500 more points"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+          <button type="button" class="icon" data-act="more" aria-label="${T('500 more points')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
         </div></div>
         <p class="hint" id="target-hint" aria-live="polite">${cardHint()}</p>
-        <button class="btn primary wide" data-key="start" ${names.length < 2 ? 'disabled' : ''}>${open ? 'Choose one phone or one each' : names.length < 2 ? 'Waiting for players' : 'Start game'}</button>
-        <p class="hint">Keeping score on another device? <button type="button" class="link" data-act="join">Use as card deck</button></p>
+        <button class="btn primary wide" data-key="start" ${names.length < 2 ? 'disabled' : ''}>${open ? T('Choose one phone or one each') : names.length < 2 ? T('Waiting for players') : T('Start game')}</button>
+        <p class="hint">${T('Keeping score on another device?')} <button type="button" class="link" data-act="join">${T('Use as card deck')}</button></p>
       </form></main>`;
   }
 
   // Host, before the game: how the other phones get in
   function inviteView() {
-    return `<section class="invite" aria-label="Invite the other phones">
-      ${isLocal() ? '<p class="hint">This copy of Kaikki is open from this computer only. To let phones join, open the page through its web address.</p>' : `<div class="qr">${qrCode(joinUrl())}</div>`}
-      <p>Scan this with the other phones, or tap “Join with a code” there:</p>
+    return `<section class="invite" aria-label="${T('Invite the other phones')}">
+      ${isLocal() ? `<p class="hint">${T('This copy of Kaikki is open from this computer only. To let phones join, open the page through its web address.')}</p>` : `<div class="qr">${qrCode(joinUrl())}</div>`}
+      <p>${T('Scan this with the other phones, or tap “Join with a code” there:')}</p>
       <p class="code">${spaced(setup.code)}</p>
-      ${isLocal() ? '' : `<p>Not in the same room? Send them the link.</p><button type="button" class="btn wide" data-act="sendLink" data-key="sendLink">${linkLabel()}</button>`}
+      ${isLocal() ? '' : `<p>${T('Not in the same room? Send them the link.')}</p><button type="button" class="btn wide" data-act="sendLink" data-key="sendLink">${linkLabel()}</button>`}
       <p id="joined" role="status">${joinedText()}</p></section>`;
   }
   function joinedText() {
     const joined = setup.names.filter((n) => n.id).map((n) => esc(n.name));
-    if (linkStatus !== 'on' && linkStatus !== 'waiting') return STATUS[linkStatus] || '';
-    return joined.length ? `Joined: ${joined.join(', ')}` : 'Nobody has joined yet.';
+    if (linkStatus !== 'on' && linkStatus !== 'waiting') return statusText();
+    return joined.length ? T('Joined: {0}', joined.join(', ')) : T('Nobody has joined yet.');
   }
 
   // Joined phone, before the game
@@ -193,21 +200,21 @@
     const seated = room && room.you >= 0;
     const art = `<div class="setup-art">${Art.card({ type: 'midsummer' })}</div>`;
     if (!room || linkStatus !== 'on') {
-      return `${topbar()}<main class="setup">${art}<div><h2>${STATUS[linkStatus] || 'Connecting…'}</h2>
-        <p>Code ${spaced(playCode())}. Kaikki has to stay open on the phone that started the game.</p>
-        <button class="btn wide gap" data-act="joinGame">Change code</button></div></main>`;
+      return `${topbar()}<main class="setup">${art}<div><h2>${statusText() || T('Connecting…')}</h2>
+        <p>${T('Code {0}. Kaikki has to stay open on the phone that started the game.', spaced(playCode()))}</p>
+        <button class="btn wide gap" data-act="joinGame">${T('Change code')}</button></div></main>`;
     }
-    const players = `<ol class="ranking">${room.names.map((n, i) => `<li class="${i === room.you ? 'win' : ''}"><span>${esc(n)}</span>${i === room.you ? '<b>You</b>' : ''}</li>`).join('')}</ol>`;
+    const players = `<ol class="ranking">${room.names.map((n, i) => `<li class="${i === room.you ? 'win' : ''}"><span>${esc(n)}</span>${i === room.you ? `<b>${T('You')}</b>` : ''}</li>`).join('')}</ol>`;
     if (seated && !renaming) {
-      return `${topbar()}<main class="setup">${art}<div><h2>You’re in, ${esc(room.names[room.you])}!</h2>
-        <p>The game starts when the host taps “Start game”. First to ${fmt(room.target)} wins.</p>${players}
-        <button class="link" data-act="rename">Change name</button></div></main>`;
+      return `${topbar()}<main class="setup">${art}<div><h2>${T('You’re in, {0}!', esc(room.names[room.you]))}</h2>
+        <p>${T('The game starts when the host taps “Start game”. First to {0} wins.', fmt(room.target))}</p>${players}
+        <button class="link" data-act="rename">${T('Change name')}</button></div></main>`;
     }
     const full = !seated && room.names.length >= K.MAX_PLAYERS;
-    return `${topbar()}<main class="setup">${art}<form id="seat"><h2>What’s your name?</h2>
-      <ul><li class="player"><input class="first" data-key="me" name="me" value="${esc(me.name)}" maxlength="16" required aria-label="Your name" placeholder="Your name" autocomplete="off" enterkeyhint="done"></li></ul>
-      <button class="btn primary wide" ${full ? 'disabled' : ''}>${full ? 'This game is full' : 'Join the game'}</button>
-      <h3>Already in</h3>${players}</form></main>`;
+    return `${topbar()}<main class="setup">${art}<form id="seat"><h2>${T('What’s your name?')}</h2>
+      <ul><li class="player"><input class="first" data-key="me" name="me" value="${esc(me.name)}" maxlength="16" required aria-label="${T('Your name')}" placeholder="${T('Your name')}" autocomplete="off" enterkeyhint="done"></li></ul>
+      <button class="btn primary wide" ${full ? 'disabled' : ''}>${full ? T('This game is full') : T('Join the game')}</button>
+      <h3>${T('Already in')}</h3>${players}</form></main>`;
   }
 
   // Points of the running turn: collected, but not banked yet
@@ -221,7 +228,7 @@
   }
 
   function scoresView(s, extra) {
-    return `<ol class="scores" aria-label="Scores">${s.players.map((p, i) => `
+    return `<ol class="scores" aria-label="${T('Scores')}">${s.players.map((p, i) => `
       <li class="${i === s.current ? 'now' : ''}" ${i === s.current ? 'aria-current="true"' : ''}>
         <span class="name ${game && game.phones && isAway(i) ? 'away' : ''}">${esc(p.name)}</span><em>${i === s.current && extra ? `+${fmt(extra)}` : ''}</em><span class="pts">${fmt(p.score)}</span>
         <span class="bar"><i style="width:${Math.min(100, (p.score / s.target) * 100)}%"></i>${i === s.current && extra ? `<u style="width:${Math.min(100, (extra / s.target) * 100)}%"></u>` : ''}</span>
@@ -235,7 +242,7 @@
     // --t keeps moving pictures in step when the screen is redrawn
     return `<article class="card face ${special} ${animate === 'card' ? 'flip' : ''}">
       <div class="art" style="--t:-${Math.round(performance.now())}ms">${Art.card(card)}${stamp ? `<b class="stamp">${esc(stamp)}</b>` : ''}</div>
-      <div class="text"><h2>${K.CARDS[card.type].name}</h2><strong>${t.big(card)}</strong><p>${t.rule(card)}</p></div>
+      <div class="text"><h2>${cardName(card.type)}</h2><strong>${t.big(card)}</strong><p>${t.rule(card)}</p></div>
     </article>`;
   }
 
@@ -244,33 +251,33 @@
     if (k.type === 'echo') return `${fmt(k.from)} × 2 = ${fmt(k.to)}`;
     return k.from ? `${fmt(k.from)} + ${fmt(k.to - k.from)} = ${fmt(k.to)}` : `+${fmt(k.to)}`;
   }
-  const bonusText = (card) => ({ berries: `+${card.value}`, echo: '×2', tide: '+1,000', trail: '+2,000' }[card.type] || '');
+  const bonusText = (card) => ({ berries: `+${card.value}`, echo: '×2', tide: `+${fmt(1000)}`, trail: `+${fmt(2000)}` }[card.type] || '');
   // Sticker on the card once it is completed
   function stampText() {
     const s = game;
     if (s.phase === 'cleared') return `Kaikki! ${bonusText(s.card)}`;
-    return s.card && s.card.type === 'midsummer' && s.cleared === 1 ? 'Kaikki! 1 of 2' : '';
+    return s.card && s.card.type === 'midsummer' && s.cleared === 1 ? T('Kaikki! 1 of 2') : '';
   }
   const needsKeys = () => game.phase !== 'cleared' && (!game.card || ['berries', 'echo', 'lights'].includes(game.card.type));
 
   // One line on how a turn ended
   function outcome(r, who) {
-    const hit = r.hit.map((h) => ` ${game.players[h.player].name} loses ${fmt(h.lost)}.`).join('');
-    const lost = r.lost ? ` ${fmt(r.lost)} points lost.` : '';
+    const hit = r.hit.map((h) => T(' {0} loses {1}.', game.players[h.player].name, fmt(h.lost))).join('');
+    const lost = r.lost ? T(' {0} points lost.', fmt(r.lost)) : '';
     switch (r.type) {
-      case 'banked': return `${who} banks ${fmt(r.gained)}.${hit}`;
-      case 'lights': return `The lights fade. ${who} keeps ${fmt(r.gained)}.${hit}`;
-      case 'snow': return `${who} is snowed in.${lost}`;
-      case 'skip': return `${who} is skipped.${lost}`;
-      case 'bust': return `Nothing scores for ${who}.${lost}`;
-      default: return r.lost ? `${who} loses the ${fmt(r.lost)} from this turn.` : `${who} gets no points.`;
+      case 'banked': return T('{0} banks {1}.', who, fmt(r.gained)) + hit;
+      case 'lights': return T('The lights fade. {0} keeps {1}.', who, fmt(r.gained)) + hit;
+      case 'snow': return T('{0} is snowed in.', who) + lost;
+      case 'skip': return T('{0} is skipped.', who) + lost;
+      case 'bust': return T('Nothing scores for {0}.', who) + lost;
+      default: return r.lost ? T('{0} loses the {1} from this turn.', who, fmt(r.lost)) : T('{0} gets no points.', who);
     }
   }
 
   // The previous player's result, until the current player has done something
   function lastTurn() {
     const s = game;
-    if (!s.last && !s.own && s.phase === 'roll' && !s.cleared && !s.carried && !s.kept.length) return 'The order was shuffled.';
+    if (!s.last && !s.own && s.phase === 'roll' && !s.cleared && !s.carried && !s.kept.length) return T('The order was shuffled.');
     if (!s.last || s.carried || s.cleared || s.kept.length || (s.roll.length && s.phase !== 'ended')) return '';
     return outcome(s.last, s.players[s.last.player].name);
   }
@@ -278,44 +285,47 @@
   // Northern Lights with dice on screen: after the first tap the dice roll by themselves until nothing scores
   const freeRolls = () => Boolean(game) && !game.own && game.card.type === 'lights' && (game.phase === 'select' || (game.phase === 'roll' && game.cleared > 0));
 
+  // Tide: who will lose points once this turn is banked
+  const losing = (lead, points) => (lead.length > 1 ? T('{0} will each lose {1}.', lead.join(T(' and ')), fmt(points)) : T('{0} will lose {1}.', lead[0], fmt(points)));
+  const freeText = (n) => `${T(CHEERS[n])} ${T('{0}’s free rolls', game.players[game.current].name)}`.trim();
   function message() {
     const s = game, who = s.players[s.current].name;
-    if (freeRolls() && !(guest && linkStatus !== 'on')) return K.completesSix(s) && !spinning() ? 'Kaikki! All six roll again.' : `${CHEERS[spinning() ? level(heldBefore()) : wild()]} ${who}’s free rolls`.trim();
-    if (spinning()) return `${CHEERS[wild()]} ${who}’s free rolls`.trim();
+    if (freeRolls() && !(guest && linkStatus !== 'on')) return K.completesSix(s) && !spinning() ? T('Kaikki! All six roll again.') : freeText(spinning() ? level(heldBefore()) : wild());
+    if (spinning()) return freeText(wild());
     if (s.phones && (s.phase === 'roll' || s.phase === 'select')) {
-      if (guest && linkStatus !== 'on') return 'Connection lost. Trying again…';
-      if (!mayAct()) return isAway(s.current) ? `${who}’s phone is not connected.` : s.phase === 'select' ? `${who} is choosing dice.` : `${who} is about to roll.`;
-      if (s.phase === 'roll' && !s.cleared) return `Your turn, ${who}. ${s.card.type === 'lights' ? 'Start your free rolls!' : 'Roll the dice.'}`;
+      if (guest && linkStatus !== 'on') return T('Connection lost. Trying again…');
+      if (!mayAct()) return isAway(s.current) ? T('{0}’s phone is not connected.', who) : s.phase === 'select' ? T('{0} is choosing dice.', who) : T('{0} is about to roll.', who);
+      if (s.phase === 'roll' && !s.cleared) return s.card.type === 'lights' ? T('Your turn, {0}. Start your free rolls!', who) : T('Your turn, {0}. Roll the dice.', who);
     }
     switch (s.phase) {
       case 'enter': {
         const lead = s.tides ? K.leaders(s).map((i) => s.players[i].name) : [];
         const card = s.card && s.card.type;
-        if (Number(entry) % 50) return 'Points go in steps of 50.';
-        if (card === 'midsummer') return s.cleared ? 'One down! One more Kaikki wins the game.' : `${who}, two Kaikkis in a row win the game.`;
-        if (card === 'tide' || card === 'trail') return `${who}, get a Kaikki or lose it all.`;
-        if (card === 'lights') return `${who}, roll until nothing scores, then bank it all.`;
-        if (lead.length) return `${lead.join(' and ')} will lose ${fmt(s.tides * 1000)}.`;
-        if (!card) return `${who}, type in the points of your turn.`;
+        if (Number(entry) % 50) return T('Points go in steps of 50.');
+        if (card === 'midsummer') return s.cleared ? T('One down! One more Kaikki wins the game.') : T('{0}, two Kaikkis in a row win the game.', who);
+        if (card === 'tide' || card === 'trail') return T('{0}, get a Kaikki or lose it all.', who);
+        if (card === 'lights') return T('{0}, roll until nothing scores, then bank it all.', who);
+        if (lead.length) return losing(lead, s.tides * 1000);
+        if (!card) return T('{0}, type in the points of your turn.', who);
         const points = Number(entry);
-        if (!points) return `${who}, type in what your dice score on this card.`;
+        if (!points) return T('{0}, type in what your dice score on this card.', who);
         if (K.canKaikki(s, points)) {
           const held = K.turnPoints(s) + points;
           const total = card === 'echo' ? held * 2 : held + s.card.value;
-          return `With a Kaikki: ${fmt(total)}.${K.canStopWith(points) ? '' : ' Only six dice can score that.'}`;
+          return `${T('With a Kaikki: {0}.', fmt(total))}${K.canStopWith(points) ? '' : T(' Only six dice can score that.')}`;
         }
-        return K.canStopWith(points) ? (points < 300 ? 'Too low for a Kaikki, which scores at least 300.' : 'Six dice can’t score exactly that.') : 'Your dice can’t score that on one card.';
+        return K.canStopWith(points) ? (points < 300 ? T('Too low for a Kaikki, which scores at least 300.') : T('Six dice can’t score exactly that.')) : T('Your dice can’t score that on one card.');
       }
       case 'roll':
-        if (s.cleared) return s.card.type === 'midsummer' ? 'Kaikki! Once more to win the game.' : 'Kaikki! Roll all six again.';
-        return s.card.type === 'lights' ? `${who}, start your free rolls!` : `${who}, roll the dice.`;
+        if (s.cleared) return s.card.type === 'midsummer' ? T('Kaikki! Once more to win the game.') : T('Kaikki! Roll all six again.');
+        return s.card.type === 'lights' ? T('{0}, start your free rolls!', who) : T('{0}, roll the dice.', who);
       case 'select':
-        if (K.completesSix(s)) return 'Kaikki! Roll all six again.';
-        if (s.selected.length) return K.canBank(s) ? 'Bank your points or roll on.' : 'Roll on. You can’t stop yet.';
-        return s.card.type === 'trail' ? 'Tap the new numbers to set them aside.' : 'Tap the dice you want to set aside.';
+        if (K.completesSix(s)) return T('Kaikki! Roll all six again.');
+        if (s.selected.length) return K.canBank(s) ? T('Bank your points or roll on.') : T('Roll on. You can’t stop yet.');
+        return s.card.type === 'trail' ? T('Tap the new numbers to set them aside.') : T('Tap the dice you want to set aside.');
       case 'cleared': {
         const lead = s.tides ? K.leaders(s).map((i) => s.players[i].name) : [];
-        return `Kaikki! ${s.kaikki ? kaikkiSum(s.kaikki) : ''}${lead.length ? `. ${lead.join(' and ')} will lose ${fmt(s.tides * 1000)}.` : ''}`;
+        return `Kaikki! ${s.kaikki ? kaikkiSum(s.kaikki) : ''}${lead.length ? `. ${losing(lead, s.tides * 1000)}` : ''}`;
       }
       case 'ended': return outcome(s.result, who);
       default: return '';
@@ -344,9 +354,9 @@
   }
   function reelsView() {
     const face = (n) => `<span class="die">${Art.die(1 + (n % 6))}</span>`;
-    return `<div class="slot"><div class="reels ${animate === 'roll' ? 'go' : ''}" role="group" aria-label="Rolled dice">${reelDice().map((d, c) => (d && d.kept
-      ? `<div class="reel held" role="img" aria-label="${d.v}, set aside"><span class="die won">${Art.die(d.v)}</span></div>`
-      : `<div class="reel ${d && d.on ? 'hit' : ''}" style="--i:${c}" ${d ? `role="img" aria-label="${d.v}${d.on ? ', scores' : ''}"` : 'aria-hidden="true"'}><div class="strip">${face(d ? d.v : c + 1)}<span class="die mid">${Art.die(d ? d.v : c + 1)}</span>${Array.from({ length: 11 }, (_, k) => face(c * 3 + k * 5 + (d ? d.v : c))).join('')}</div></div>`)).join('')}</div>${sparks()}</div>`;
+    return `<div class="slot"><div class="reels ${animate === 'roll' ? 'go' : ''}" role="group" aria-label="${T('Rolled dice')}">${reelDice().map((d, c) => (d && d.kept
+      ? `<div class="reel held" role="img" aria-label="${T('{0}, set aside', d.v)}"><span class="die won">${Art.die(d.v)}</span></div>`
+      : `<div class="reel ${d && d.on ? 'hit' : ''}" style="--i:${c}" ${d ? `role="img" aria-label="${d.on ? T('{0}, scores', d.v) : d.v}"` : 'aria-hidden="true"'}><div class="strip">${face(d ? d.v : c + 1)}<span class="die mid">${Art.die(d ? d.v : c + 1)}</span>${Array.from({ length: 11 }, (_, k) => face(c * 3 + k * 5 + (d ? d.v : c))).join('')}</div></div>`)).join('')}</div>${sparks()}</div>`;
   }
   // Stars jump out of the scoring reels, more with every level
   function sparks() {
@@ -386,29 +396,29 @@
       const n = s.phase === 'cleared' || s.phase === 'ended' ? 0 : K.DICE - s.kept.length;
       return `<div class="dice" aria-hidden="true">${'<span class="die blank"></span>'.repeat(n)}</div>`;
     }
-    return `<div class="dice ${animate === 'roll' ? 'rolling' : ''}" role="group" aria-label="Rolled dice">${s.roll.map((v, i) =>
+    return `<div class="dice ${animate === 'roll' ? 'rolling' : ''}" role="group" aria-label="${T('Rolled dice')}">${s.roll.map((v, i) =>
       s.selected.includes(i) ? '<span class="die blank"></span>'
         : `<button class="die" data-act="toggle" data-i="${i}" data-key="die-${i}" style="--i:${i}"
-        aria-label="Set aside ${v}" ${K.canToggle(s, i) && mayAct() ? '' : 'disabled'}>${Art.die(v)}</button>`).join('')}</div>`;
+        aria-label="${T('Set aside {0}', v)}" ${K.canToggle(s, i) && mayAct() ? '' : 'disabled'}>${Art.die(v)}</button>`).join('')}</div>`;
   }
 
-  const undoButton = () => (mayUndo() ? '<button type="button" class="link" data-act="undo" data-key="undo">Undo</button>' : '');
+  const undoButton = () => (mayUndo() ? `<button type="button" class="link" data-act="undo" data-key="undo">${T('Undo')}</button>` : '');
 
   // Own dice: number keys for the turn's total
   function keypadView() {
     const off = game.phase === 'enter' ? '' : 'disabled';
-    return `<div class="keys" role="group" aria-label="Points this turn">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'back'].map((k) =>
-      `<button class="key" data-act="key" data-i="${k}" data-key="key-${k}" ${off} ${k === 'back' ? 'aria-label="Delete last digit"' : ''}>${
+    return `<div class="keys" role="group" aria-label="${T('Points this turn')}">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '00', '0', 'back'].map((k) =>
+      `<button class="key" data-act="key" data-i="${k}" data-key="key-${k}" ${off} ${k === 'back' ? `aria-label="${T('Delete last digit')}"` : ''}>${
         k === 'back' ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11v12H9l-6-6zM12.500 9.500l5 5M17.500 9.500l-5 5"/></svg>' : k}</button>`).join('')}</div>`;
   }
 
   function ownTools() {
     const s = game;
-    const tides = ['+/− Tide', '+/− Tide ✓', '+/− Tide ✓✓'][s.tides] || '';
+    const tides = `+/− ${cardName('tide')}${['', ' ✓', ' ✓✓'][s.tides] || ''}`;
     return `<div class="tools">${s.cards
       ? ''
-      : `<button class="link" data-act="tide" data-key="tide" aria-label="Tides completed this turn: ${s.tides}">${tides}</button>
-         <button class="link" data-act="win" data-key="win">Midsummer win</button>`}${undoButton()}</div>`;
+      : `<button class="link" data-act="tide" data-key="tide" aria-label="${T('Tides completed this turn: {0}', s.tides)}">${tides}</button>
+         <button class="link" data-act="win" data-key="win">${T('Midsummer win')}</button>`}${undoButton()}</div>`;
   }
 
   // The turn so far, and the number being typed
@@ -422,19 +432,19 @@
   function sheetView() {
     const s = game;
     return `<div class="card sheet"><p>${esc(lastTurn())}</p><h2>${esc(s.players[s.current].name)}</h2><strong>${s.phase === 'ended' ? 0 : turnFigure()}</strong><p>${esc(message())}</p>${
-      s.card ? `<p class="mini">${K.CARDS[s.card.type].name} <b>${CARD_TEXT[s.card.type].big(s.card)}</b></p>` : ''}</div>`;
+      s.card ? `<p class="mini">${cardName(s.card.type)} <b>${CARD_TEXT[s.card.type].big(s.card)}</b></p>` : ''}</div>`;
   }
 
   // Dice from earlier rolls are locked; dice from this roll can be tapped to go back.
   function trayView() {
     const s = game;
     const slots = [
-      ...s.kept.map((v) => `<span class="die kept" role="img" aria-label="${v}, locked">${Art.die(v)}</span>`),
+      ...s.kept.map((v) => `<span class="die kept" role="img" aria-label="${T('{0}, locked', v)}">${Art.die(v)}</span>`),
       ...s.selected.map((i) => `<button class="die on" data-act="toggle" data-i="${i}" data-key="die-${i}"
-        aria-label="Put back ${s.roll[i]}" ${K.canToggle(s, i) && mayAct() ? '' : 'disabled'}>${Art.die(s.roll[i])}</button>`),
+        aria-label="${T('Put back {0}', s.roll[i])}" ${K.canToggle(s, i) && mayAct() ? '' : 'disabled'}>${Art.die(s.roll[i])}</button>`),
     ];
     while (slots.length < K.DICE) slots.push('<span class="die blank"></span>');
-    return `<div class="tray" role="group" aria-label="Set aside"><div class="tray-top"><span>Set aside</span>${undoButton()}</div><div class="dice">${slots.join('')}</div></div>`;
+    return `<div class="tray" role="group" aria-label="${T('Set aside')}"><div class="tray-top"><span>${T('Set aside')}</span>${undoButton()}</div><div class="dice">${slots.join('')}</div></div>`;
   }
 
   const canBankNow = () => K.canBankOwn(game, Number(entry));
@@ -446,33 +456,33 @@
     const btn = (act, label, primary, off) =>
       `<button class="btn ${primary ? 'primary' : ''}" data-act="${act}" data-key="${primary ? 'main' : act}" ${off ? 'disabled' : ''}>${label}</button>`;
     const pts = fmt(K.turnPoints(s));
-    if ((freeRolls() || spinning()) && !(guest && linkStatus !== 'on')) return `<p class="btn running"><span>Free roll ${s.rolls || 1}</span></p>`;
+    if ((freeRolls() || spinning()) && !(guest && linkStatus !== 'on')) return `<p class="btn running"><span>${T('Free roll {0}', s.rolls || 1)}</span></p>`;
     if (!mayAct()) {
       const who = esc(s.players[s.current].name);
-      if (guest && linkStatus !== 'on') return `<p class="wait">${STATUS[linkStatus] || ''}</p>`;
-      if (s.phase === 'ended') return `<p class="wait ${counting()}">Next: ${esc(s.players[(s.current + 1) % s.players.length].name)}</p>`;
-      if (!guest && isAway(s.current)) return btn('skip', 'Skip turn') + btn('help', `Play for ${who}`, true);
-      return `<p class="wait">${isAway(s.current) ? `Waiting for ${who}. The host can step in.` : `${who}’s turn`}</p>`;
+      if (guest && linkStatus !== 'on') return `<p class="wait">${statusText()}</p>`;
+      if (s.phase === 'ended') return `<p class="wait ${counting()}">${T('Next: {0}', esc(s.players[(s.current + 1) % s.players.length].name))}</p>`;
+      if (!guest && isAway(s.current)) return btn('skip', T('Skip turn')) + btn('help', T('Play for {0}', who), true);
+      return `<p class="wait">${isAway(s.current) ? T('Waiting for {0}. The host can step in.', who) : T('{0}’s turn', who)}</p>`;
     }
     if (s.phase === 'enter') {
       const card = s.card && s.card.type;
-      const bank = btn('enter', canBankNow() && pending() ? `Bank ${fmt(pending())}` : card === 'lights' && !entry ? 'No points' : 'Bank', true, !canBankNow());
+      const bank = btn('enter', canBankNow() && pending() ? T('Bank {0}', fmt(pending())) : card === 'lights' && !entry ? T('No points') : T('Bank'), true, !canBankNow());
       if (card === 'lights') return bank;
-      const none = btn('none', 'No points');
+      const none = btn('none', T('No points'));
       if (!card) return none + bank;
-      const label = card !== 'midsummer' ? `Kaikki! ${bonusText(s.card)}` : s.cleared ? 'Second Kaikki: win!' : 'First Kaikki';
+      const label = card !== 'midsummer' ? `Kaikki! ${bonusText(s.card)}` : s.cleared ? T('Second Kaikki: win!') : T('First Kaikki');
       const kaikki = `<button class="btn kaikki" data-act="kaikki" data-key="kaikki" ${K.canKaikki(s, Number(entry)) ? '' : 'disabled'}>${label}</button>`;
       return none + kaikki + (needsKeys() ? bank : '');
     }
-    if (s.phase === 'roll') return btn('roll', s.card.type === 'lights' ? 'Start free rolls' : 'Roll six dice', true);
-    if (s.phase === 'cleared') return btn('draw', 'Risk a new card') + btn('bank', `Bank ${pts}`, true);
+    if (s.phase === 'roll') return btn('roll', s.card.type === 'lights' ? T('Start free rolls') : T('Roll six dice'), true);
+    if (s.phase === 'cleared') return btn('draw', T('Risk a new card')) + btn('bank', T('Bank {0}', pts), true);
     if (s.phase === 'ended') {
       const next = s.players[(s.current + 1) % s.players.length].name;
-      return btn('next', `Next: ${esc(next)}`, true).replace('btn primary', `btn primary ${counting()}`);
+      return btn('next', T('Next: {0}', esc(next)), true).replace('btn primary', `btn primary ${counting()}`);
     }
     const left = K.DICE - s.kept.length - s.selected.length;
-    return (K.CARDS[s.card.type].canStop ? btn('bank', K.canBank(s) ? `Bank ${pts}` : 'Bank', false, !K.canBank(s)) : '') +
-      btn('roll', s.selected.length ? `Roll ${left} ${left === 1 ? 'die' : 'dice'}` : 'Roll again', true, !K.canRoll(s));
+    return (K.CARDS[s.card.type].canStop ? btn('bank', K.canBank(s) ? T('Bank {0}', pts) : T('Bank'), false, !K.canBank(s)) : '') +
+      btn('roll', s.selected.length ? left === 1 ? T('Roll 1 die') : T('Roll {0} dice', left) : T('Roll again'), true, !K.canRoll(s));
   }
 
   function gameView() {
@@ -482,9 +492,9 @@
     const points = before ? `<i class="swap"><i class="was" aria-hidden="true">${before}</i><i class="now-is">${fmt(K.turnPoints(s))}</i></i>` : s.phase === 'ended' ? fmt(s.result.gained) : s.own ? turnFigure() : fmt(K.turnPoints(s));
     return `${topbar()}<main class="table ${sheet ? 'writer' : ''} ${slot ? 'slots' : ''} ${before ? 'landing' : ''}" ${slot ? `data-wild="${now}" style="--n:${now};--gap:${pace()}ms"` : ''}>
       ${slot && spinning() ? scoresView({ ...s, players: s.players.map((p, i) => (i === s.current && s.phase === 'ended' ? { ...p, score: p.score - s.result.gained } : p)) }, heldBefore()) : scoresView(s, pending())}
-      <section class="stage" aria-label="${sheet ? 'Current player' : 'Current card'}">${sheet ? sheetView() : cardView(s.card, stampText())}</section>
-      <section class="play" aria-label="Your turn">
-        ${!sheet ? `<div class="status"><p>${last ? `<small>${esc(last)}</small>` : ''}${esc(message())}</p><div class="turn"><span>This turn</span><b>${points}</b></div></div>` : ''}
+      <section class="stage" aria-label="${sheet ? T('Current player') : T('Current card')}">${sheet ? sheetView() : cardView(s.card, stampText())}</section>
+      <section class="play" aria-label="${T('Your turn')}">
+        ${!sheet ? `<div class="status"><p>${last ? `<small>${esc(last)}</small>` : ''}${esc(message())}</p><div class="turn"><span>${T('This turn')}</span><b>${points}</b></div></div>` : ''}
         ${s.own ? ownTools() + (needsKeys() ? keypadView() : '') : slot ? reelsView() : diceView() + trayView()}
         <div class="actions">${actionsView()}</div>
       </section></main>`;
@@ -493,23 +503,23 @@
   // Which card it is, how rare, and what else was achieved
   function achievements(award) {
     const main = Awards.byId(award.id), more = award.badges.map((id) => Awards.byId(id));
-    return `<div class="earned"><p><b>${Awards.fullTitle(award)}</b> <span class="tier">${Awards.TIERS[main.tier].name}</span></p>${award.golden ? '<p>A golden version! Only about 1 in 20 winners gets one.</p>' : ''}<p>${main.how}. ${Awards.chanceText(main)}.</p>${
-      more.length ? `<ul>${more.map((a) => `<li><b>${a.title}</b> ${a.how}</li>`).join('')}</ul>` : ''}</div>`;
+    return `<div class="earned"><p><b>${Awards.fullTitle(award)}</b> <span class="tier">${T(Awards.TIERS[main.tier].name)}</span></p>${award.golden ? `<p>${T('A golden version! Only about 1 in 20 winners gets one.')}</p>` : ''}<p>${T(main.how)}. ${Awards.chanceText(main)}.</p>${
+      more.length ? `<ul>${more.map((a) => `<li><b>${T(a.title)}</b> ${T(a.how)}</li>`).join('')}</ul>` : ''}</div>`;
   }
 
   function overView() {
     const s = game;
-    const title = `${s.players[s.winners[0]].name} wins`, award = currentAward();
+    const title = T('{0} wins', s.players[s.winners[0]].name), award = currentAward();
     const order = s.players.map((p, i) => ({ ...p, win: s.winners.includes(i) })).sort((a, b) => b.win - a.win || b.score - a.score);
     return `${topbar()}<main class="setup">
       ${award ? winnerCard(award) : `<div class="setup-art trophy" style="--t:-${Math.round(performance.now())}ms">${Art.trophy()}</div>`}
       <div class="result"><h2>${esc(title)}</h2>
-        ${s.result.type === 'midsummer' ? '<p>Two Kaikkis in a row on the Midsummer card.</p>' : `<p>First to ${fmt(s.target)}, with ${fmt(s.result.gained)} points in the last turn.</p>`}
-        ${award ? achievements(award) : s.target === Awards.TARGET ? '' : `<p>Winner’s cards are only for games to ${fmt(Awards.TARGET)}.</p>`}
-        ${award && maySave() ? `<button class="btn kaikki wide" data-act="saveCard" data-key="saveCard">${handheld ? 'Save card to photos' : 'Download card'}</button>` : ''}
+        ${s.result.type === 'midsummer' ? `<p>${T('Two Kaikkis in a row on the Midsummer card.')}</p>` : `<p>${T('First to {0}, with {1} points in the last turn.', fmt(s.target), fmt(s.result.gained))}</p>`}
+        ${award ? achievements(award) : s.target === Awards.TARGET ? '' : `<p>${T('Winner’s cards are only for games to {0}.', fmt(Awards.TARGET))}</p>`}
+        ${award && maySave() ? `<button class="btn kaikki wide" data-act="saveCard" data-key="saveCard">${handheld ? T('Save card to photos') : T('Download card')}</button>` : ''}
         <ol class="ranking">${order.map((p) => `<li class="${p.win ? 'win' : ''}"><span>${esc(p.name)}</span><b>${fmt(p.score)}</b></li>`).join('')}</ol>
         ${mayUndo() ? `<p>${undoButton()}</p>` : ''}
-        ${guest ? `<p>${linkStatus === 'on' ? 'The host can start another game.' : STATUS[linkStatus] || ''}</p>` : '<div class="row"><button class="btn" data-act="setup">Change players</button><button class="btn primary" data-act="again">Play again</button></div>'}
+        ${guest ? `<p>${linkStatus === 'on' ? T('The host can start another game.') : statusText()}</p>` : `<div class="row"><button class="btn" data-act="setup">${T('Change players')}</button><button class="btn primary" data-act="again">${T('Play again')}</button></div>`}
       </div></main>`;
   }
 
@@ -527,24 +537,25 @@
   function deckView() {
     if (deckCode()) return linkedDeckView();
     return `<header class="top"><h1>Kaikki</h1><nav>
-      <button class="link" data-act="rules">Rules</button><button class="link" data-act="shuffle">Shuffle</button><a class="link" href="#">Close</a></nav></header>
-      <main class="table deck"><section class="stage" aria-label="Current card" data-act="deckNext">${cardView(deck.drawn[deck.drawn.length - 1])}</section>
-      <div class="actions"><button class="btn" data-act="deckBack" data-key="alt" ${deck.drawn.length > 1 ? '' : 'disabled'}>Previous</button>
-      <button class="btn primary" data-act="deckNext" data-key="main">Next card</button></div></main>`;
+      <button class="link" data-act="rules">${T('Rules')}</button><button class="link" data-act="shuffle">${T('Shuffle')}</button><a class="link" href="#">${T('Close')}</a></nav></header>
+      <main class="table deck"><section class="stage" aria-label="${T('Current card')}" data-act="deckNext">${cardView(deck.drawn[deck.drawn.length - 1])}</section>
+      <div class="actions"><button class="btn" data-act="deckBack" data-key="alt" ${deck.drawn.length > 1 ? '' : 'disabled'}>${T('Previous')}</button>
+      <button class="btn primary" data-act="deckNext" data-key="main">${T('Next card')}</button></div></main>`;
   }
+  const say = (text) => text[Lang.code()]; // the score keeper sends its texts in every language
   // Connected: a pure display of the score keeper's game
   function linkedDeckView() {
     const s = remote, on = linkStatus === 'on';
-    const top = `<header class="top"><h1>Kaikki</h1><nav><button class="link" data-act="rules">Rules</button><a class="link" href="#">Close</a>${bell()}</nav></header>`;
+    const top = `<header class="top"><h1>Kaikki</h1><nav><button class="link" data-act="rules">${T('Rules')}</button><a class="link" href="#">${T('Close')}</a>${speaker()}</nav></header>`;
     if (!s) {
-      return `${top}<main class="table deck"><section class="stage"><div class="card sheet"><h2>${STATUS[linkStatus] || ''}</h2>
-        <p>Code ${deckCode()}. Keep the game open on the score keeper’s device.</p></div></section>
-        <div class="actions"><button class="btn" data-act="join">Change code</button></div></main>`;
+      return `${top}<main class="table deck"><section class="stage"><div class="card sheet"><h2>${statusText()}</h2>
+        <p>${T('Code {0}. Keep the game open on the score keeper’s device.', deckCode())}</p></div></section>
+        <div class="actions"><button class="btn" data-act="join">${T('Change code')}</button></div></main>`;
     }
-    const status = on ? s.text : 'Connection lost. Trying again…';
+    const status = on ? say(s.text) : T('Connection lost. Trying again…');
     return `${top}<main class="table deck linked">${scoresView(s, s.pending)}
-      <section class="stage" aria-label="Current card">${s.winner ? (s.award ? winnerCard(s.award) : `<div class="card face"><div class="art">${Art.trophy()}</div><div class="text"><h2>${esc(s.winner)} wins</h2></div></div>`) : cardView(s.card, on ? s.stamp : '')}</section>
-      <div class="status"><p>${on && s.last ? `<small>${esc(s.last)}</small>` : ''}${esc(status)}</p>${s.winner ? (s.award ? `<p class="won"><strong>${esc(s.winner)} wins</strong><br>${Awards.fullTitle(s.award)}, ${Awards.TIERS[Awards.byId(s.award.id).tier].name}</p>` : '') : `<div class="turn"><span>This turn</span><b>${fmt(s.pending)}</b></div>`}</div></main>`;
+      <section class="stage" aria-label="${T('Current card')}">${s.winner ? (s.award ? winnerCard(s.award) : `<div class="card face"><div class="art">${Art.trophy()}</div><div class="text"><h2>${T('{0} wins', esc(s.winner))}</h2></div></div>`) : cardView(s.card, on ? say(s.stamp) : '')}</section>
+      <div class="status"><p>${on && say(s.last) ? `<small>${esc(say(s.last))}</small>` : ''}${esc(status)}</p>${s.winner ? (s.award ? `<p class="won"><strong>${T('{0} wins', esc(s.winner))}</strong><br>${Awards.fullTitle(s.award)}, ${T(Awards.TIERS[Awards.byId(s.award.id).tier].name)}</p>` : '') : `<div class="turn"><span>${T('This turn')}</span><b>${fmt(s.pending)}</b></div>`}</div></main>`;
   }
 
   // Score keeper: what the deck screens need to know. id names this moment of the game,
@@ -557,10 +568,10 @@
     const state = {
       type: 'state', v: VERSION, did, id: `${s.current}/${s.deck.length}`,
       players: s.players, current: s.current, target: s.target, card: s.card,
-      last: over ? '' : lastTurn(),
-      text: over ? '' : s.phase === 'ended' ? message() : s.kaikki && s.phase === 'cleared' ? message()
-        : `${who}, ${s.cleared ? 'one more Kaikki wins the game!' : 'roll the dice.'}`,
-      stamp: stampText(),
+      last: Lang.all(() => (over ? '' : lastTurn())),
+      text: Lang.all(() => (over ? '' : s.phase === 'ended' ? message() : s.kaikki && s.phase === 'cleared' ? message()
+        : s.cleared ? T('{0}, one more Kaikki wins the game!', who) : T('{0}, roll the dice.', who))),
+      stamp: Lang.all(stampText),
       pending: pending(), winner: over ? s.players[s.winners[0]].name : '', award: over ? Awards.of(s) : null,
     };
     const text = JSON.stringify(state);
@@ -576,7 +587,7 @@
     const seats = game ? game.players : setup.names;
     const common = {
       type: 'room', v: VERSION, rev, did, target: game ? game.target : setup.target,
-      names: seats.map((p, i) => (typeof p === 'string' ? p.trim() || `Player ${i + 1}` : p.name)),
+      names: seats.map((p, i) => (typeof p === 'string' ? p.trim() || T('Player {0}', i + 1) : p.name)),
       game: game && Room.pack(game, isAway), card: game ? game.deck.length : 0, award: game ? Awards.of(game) : null,
     };
     for (const conn of link.connections()) {
@@ -633,19 +644,21 @@
     return `${name.slice(0, 13)} ${n}`;
   }
 
+  const withName = (award) => award && { ...award, name: nameFor(award.name) };
   // Joined phone: the host's game has changed
   function fromHost(m) {
     if (m.type === 'state') { location.hash = `deck=${playCode()}`; return; } // a code for a card deck
     if (m.type !== 'room') return;
     if (m.v !== VERSION) { room = game = null; linkStatus = 'version'; return render(); }
     const next = m.game ? Room.unpack(m.game) : null;
+    if (next) for (const p of next.players) p.name = nameFor(p.name);
     if (m.game && !next) return;
     did = String(m.did);
     const before = room, wasMine = game && game.phase !== 'over' && room.you === game.current;
     room = {
-      rev: m.rev, card: m.card, award: Awards.clean(m.award), undo: m.undo === true, you: Number.isInteger(m.you) ? m.you : -1,
+      rev: m.rev, card: m.card, award: withName(Awards.clean(m.award)), undo: m.undo === true, you: Number.isInteger(m.you) ? m.you : -1,
       target: Number(m.target) || K.DEFAULT_TARGET,
-      names: (Array.isArray(m.names) ? m.names : []).slice(0, K.MAX_PLAYERS).map((n) => String(n).slice(0, 16)),
+      names: (Array.isArray(m.names) ? m.names : []).slice(0, K.MAX_PLAYERS).map((n) => nameFor(String(n).slice(0, 16))),
     };
     const newCard = next && (!game || before.card !== m.card || game.current !== next.current);
     if (newCard) animate = 'card';
@@ -665,12 +678,13 @@
   function readState(m) {
     const text = (v, n = 200) => String(v || '').slice(0, n);
     const num = (v) => (Number.isFinite(v) ? v : 0);
+    const words = (v, n) => ({ en: text(v && v.en, n), de: text(v && v.de, n) });
     if (!Array.isArray(m.players) || !m.players.length || !m.card || !Object.hasOwn(K.CARDS, m.card.type)) return null;
     const value = [200, 300, 400, 500, 600].includes(m.card.value) ? m.card.value : 200;
     return {
       id: text(m.id), current: num(m.current), target: num(m.target) || K.DEFAULT_TARGET, card: { type: m.card.type, value },
-      players: m.players.slice(0, K.MAX_PLAYERS).map((p) => ({ name: text(p && p.name, 16), score: num(p && p.score) })),
-      last: text(m.last), text: text(m.text), stamp: text(m.stamp, 40), pending: num(m.pending), winner: text(m.winner, 16), award: Awards.clean(m.award),
+      players: m.players.slice(0, K.MAX_PLAYERS).map((p) => ({ name: nameFor(text(p && p.name, 16)), score: num(p && p.score) })),
+      last: words(m.last), text: words(m.text), stamp: words(m.stamp, 40), pending: num(m.pending), winner: nameFor(text(m.winner, 16)), award: withName(Awards.clean(m.award)),
     };
   }
 
@@ -721,23 +735,23 @@
   const joinDialog = document.getElementById('join');
   const showStatus = () => {
     const away = game && game.phones ? game.players.filter((p, i) => isAway(i)).map((p) => p.name) : [];
-    document.getElementById('link-status').textContent = !game || !game.phones || (linkStatus !== 'on' && linkStatus !== 'waiting') ? STATUS[linkStatus] || ''
-      : away.length ? `Not connected: ${away.join(', ')}` : 'Everyone is connected';
+    document.getElementById('link-status').textContent = !game || !game.phones || (linkStatus !== 'on' && linkStatus !== 'waiting') ? statusText()
+      : away.length ? T('Not connected: {0}', away.join(', ')) : T('Everyone is connected');
   };
   const isLocal = () => location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(location.hostname);
   const joinUrl = () => `${location.href.split('#')[0]}#${usesPhones() ? 'play' : 'deck'}=${setup.code}`;
   // Phones open their own menu with WhatsApp, Messages and so on; computers copy the link
   const canSend = () => handheld && Boolean(navigator.share);
-  const linkLabel = () => (canSend() ? 'Send link' : 'Copy link');
+  const linkLabel = () => (canSend() ? T('Send link') : T('Copy link'));
   async function sendLink() {
-    const url = joinUrl(), text = usesPhones() ? 'Play Kaikki with me:' : 'Open this as the Kaikki card deck:';
+    const url = joinUrl(), text = usesPhones() ? T('Play Kaikki with me:') : T('Open this as the Kaikki card deck:');
     if (canSend()) {
       try { await navigator.share({ title: 'Kaikki', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
     }
-    try { await navigator.clipboard.writeText(url); } catch { prompt('Copy this link:', url); return; }
-    live.textContent = 'Link copied';
+    try { await navigator.clipboard.writeText(url); } catch { prompt(T('Copy this link:'), url); return; }
+    live.textContent = T('Link copied');
     const buttons = document.querySelectorAll('[data-act=sendLink], #send-link');
-    buttons.forEach((b) => { b.textContent = 'Link copied'; });
+    buttons.forEach((b) => { b.textContent = T('Link copied'); });
     setTimeout(() => document.querySelectorAll('[data-act=sendLink], #send-link').forEach((b) => { b.textContent = linkLabel(); }), 2000);
   }
   const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
@@ -751,10 +765,10 @@
   }
   function showLink() {
     const url = joinUrl(), local = isLocal(), all = usesPhones();
-    document.getElementById('link-title').textContent = all ? 'Connect the phones' : 'Connect the card deck';
+    document.getElementById('link-title').textContent = all ? T('Connect the phones') : T('Connect the card deck');
     document.getElementById('link-text').textContent = all
-      ? 'Lost your place? Scan this or open the link again with the same phone, or open Kaikki there, tap “Join with a code” and enter it. New people can watch.'
-      : 'Scan this with the second device, or open Kaikki there, tap “Use as card deck” and enter the code.';
+      ? T('Lost your place? Scan this or open the link again with the same phone, or open Kaikki there, tap “Join with a code” and enter it. New people can watch.')
+      : T('Scan this with the second device, or open Kaikki there, tap “Use as card deck” and enter the code.');
     document.getElementById('unlink').hidden = all;
     document.getElementById('link-code').textContent = spaced(setup.code);
     document.getElementById('link-local').hidden = !local;
@@ -850,7 +864,7 @@
   function noticeKaikki() {
     let now = null;
     if (isDeck()) {
-      if (deckCode() && remote) now = { place: `deck ${remote.id}`, count: remote.winner && remote.card.type === 'midsummer' ? 2 : remote.stamp ? 1 : 0, card: remote.card };
+      if (deckCode() && remote) now = { place: `deck ${remote.id}`, count: remote.winner && remote.card.type === 'midsummer' ? 2 : say(remote.stamp) ? 1 : 0, card: remote.card };
     } else if (game && game.card) {
       now = { place: 'game', count: (game.cleared || 0) + (K.completesSix(game) ? 1 : 0), card: game.card };
     }
@@ -898,7 +912,7 @@
     berryTimer = setTimeout(() => box.replaceChildren(), 3600);
   }
 
-  const cardHint = () => (setup.target === Awards.TARGET ? 'The winner gets a card.' : `No winner’s card: only games to ${fmt(Awards.TARGET)} have one.`);
+  const cardHint = () => (setup.target === Awards.TARGET ? T('The winner gets a card.') : T('No winner’s card: only games to {0} have one.', fmt(Awards.TARGET)));
 
   // The winner's card. It shows its back with the trophy first, then turns over.
   let wonAt = -60000, picture = null; // picture: the card as a file, ready before anyone taps "Save"
@@ -910,7 +924,7 @@
   }
   const maySave = () => (guest ? room.you === game.winners[0] : !game.phones || !game.players[game.winners[0]].id);
   function preparePicture() {
-    const award = !isDeck() && game && game.phase === 'over' && maySave() ? currentAward() : null, key = award ? JSON.stringify(award) : '';
+    const award = !isDeck() && game && game.phase === 'over' && maySave() ? currentAward() : null, key = award ? Lang.code() + JSON.stringify(award) : '';
     if (picture && picture.key === key) return;
     const mine = picture = { key, file: null };
     if (award) mine.ready = Cards.file(award).then((file) => { mine.file = file; }, () => {});
@@ -921,7 +935,7 @@
     if (!picture) return;
     if (!picture.file) await picture.ready;
     const { file } = picture;
-    if (!file) { live.textContent = 'The picture could not be made.'; return; }
+    if (!file) { live.textContent = T('The picture could not be made.'); return; }
     if (canShare(file)) { // phones: their own menu offers "Save image"
       try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
     }
@@ -999,14 +1013,14 @@
     }
     share();
     if (isDeck() && deckCode()) {
-      const text = remote ? `${remote.last} ${K.CARDS[remote.card.type].name}. ${remote.text}` : STATUS[linkStatus] || '';
+      const text = remote ? `${say(remote.last)} ${cardName(remote.card.type)}. ${say(remote.text)}` : statusText();
       if (live.textContent !== text) live.textContent = text;
     } else if (isDeck()) {
       const card = deck.drawn[deck.drawn.length - 1];
-      live.textContent = `${K.CARDS[card.type].name}. ${CARD_TEXT[card.type].rule(card)}`;
+      live.textContent = `${cardName(card.type)}. ${CARD_TEXT[card.type].rule(card)}`;
     } else if (game) {
       const text = game.phase === 'over' ? app.querySelector('main h2').textContent
-        : `${lastTurn()} ${game.card ? K.CARDS[game.card.type].name + '. ' : ''}${message()}`;
+        : `${lastTurn()} ${game.card ? cardName(game.card.type) + '. ' : ''}${message()}`;
       if (live.textContent !== text) live.textContent = text;
     }
   }
@@ -1087,6 +1101,7 @@
     addPlayer: () => { setup.names.push(''); render(); app.querySelector(`[data-key="name-${setup.names.length - 1}"]`).focus(); },
     remove: (i) => { setup.names.splice(i, 1); store.set(SETUP, setup); render(); },
     saveCard,
+    language: () => setLanguage(other()),
     sound: () => { Sound.toggle(); render(); },
     help: () => { helping = game.current; render(); },
     rename: () => { renaming = true; render(); app.querySelector('[data-key=me]').focus(); },
@@ -1204,7 +1219,7 @@
       if (to < 0 || to >= setup.names.length) return;
       move(from, to);
       app.querySelector(`[data-key="grip-${to}"]`).focus();
-      live.textContent = `${setup.names[to].name || setup.names[to] || 'Player'} is now number ${to + 1}`;
+      live.textContent = T('{0} is now number {1}', setup.names[to].name || setup.names[to] || T('Player'), to + 1);
     }
   });
   // Drag a player by the grip; the other rows slide out of the way
@@ -1243,7 +1258,7 @@
       return;
     }
     if (setup.names.length < 2) return;
-    start(setup.names.map((n, i) => (n.id ? n : n.trim() || `Player ${i + 1}`)));
+    start(setup.names.map((n, i) => (n.id ? n : n.trim() || T('Player {0}', i + 1))));
   });
   document.getElementById('confirm-new').addEventListener('close', (e) => {
     if (e.target.returnValue === 'leave' && game) leave();
@@ -1263,15 +1278,15 @@
   function showJoin(kind) {
     joining = kind;
     const play = kind === 'play';
-    document.getElementById('join-title').textContent = play ? 'Join a game' : 'Use as card deck';
-    document.getElementById('join-label').textContent = play ? 'Code from the phone that started the game' : 'Code from the score keeper’s device';
+    document.getElementById('join-title').textContent = play ? T('Join a game') : T('Use as card deck');
+    document.getElementById('join-label').textContent = play ? T('Code from the phone that started the game') : T('Code from the score keeper’s device');
     document.getElementById('join-alone').hidden = play;
     joinDialog.showModal();
   }
   document.getElementById('join-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const code = e.target.code.value.replace(/[^a-z0-9]/gi, '').toUpperCase();
-    e.target.code.setCustomValidity(code.length === 6 ? '' : 'The code has 6 letters and numbers.');
+    e.target.code.setCustomValidity(code.length === 6 ? '' : T('The code has 6 letters and numbers.'));
     if (!e.target.reportValidity()) return;
     joinDialog.close();
     location.hash = `${joining}=${code}`;
@@ -1280,10 +1295,30 @@
   document.getElementById('send-link').addEventListener('click', sendLink);
   document.getElementById('join-alone').addEventListener('click', () => { joinDialog.close(); location.hash = 'deck'; });
 
-  document.getElementById('card-list').innerHTML = CARD_LIST.map(([c, count, text]) =>
-    `<tr><th scope="row">${K.CARDS[c.type].name}<small>${count}</small></th><td>${text || CARD_TEXT[c.type].rule(c)}</td></tr>`).join('');
-  document.getElementById('award-list').innerHTML = Awards.LIST.filter((a) => !a.secret).map((a) =>
-    `<tr><th scope="row">${a.title}<small>${Awards.TIERS[a.tier].name}</small></th><td>${a.how}</td></tr>`).join('');
+  // Everything outside the game screen: dialogs, rules and the two lists in them
+  function translatePage() {
+    document.documentElement.lang = Lang.code();
+    for (const el of document.querySelectorAll('[data-t]')) el.textContent = T(el.dataset.t);
+    for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', b.dataset.lang === Lang.code());
+    document.getElementById('sound-hint').textContent = T('Tap to turn the sound on');
+    const cards = CARD_LIST.map(([c, count, text]) => `<tr><th scope="row">${cardName(c.type)}<small>${T(count)}</small></th><td>${text ? T(text) : CARD_TEXT[c.type].rule(c)}</td></tr>`).join('');
+    const awards = Awards.LIST.filter((a) => !a.secret).map((a) => `<tr><th scope="row">${T(a.title)}<small>${T(Awards.TIERS[a.tier].name)}</small></th><td>${T(a.how)}</td></tr>`).join('');
+    for (const table of document.querySelectorAll('.card-list')) table.innerHTML = cards;
+    for (const table of document.querySelectorAll('.award-list')) table.innerHTML = awards;
+  }
+  // Only this device changes. The others keep their own language, even in the same game.
+  function setLanguage(code) {
+    Lang.set(code);
+    translatePage();
+    if (game) for (const p of game.players) p.name = nameFor(p.name);
+    for (const h of history) for (const p of h.game.players) p.name = nameFor(p.name);
+    if (room) { room.names = room.names.map(nameFor); room.award = withName(room.award); }
+    if (remote) { remote.players.forEach((p) => { p.name = nameFor(p.name); }); remote.winner = nameFor(remote.winner); remote.award = withName(remote.award); }
+    if (game && !guest) store.set(SAVE, game);
+    render();
+  }
+  document.getElementById('rules').addEventListener('click', (e) => { if (e.target.dataset.lang) setLanguage(e.target.dataset.lang); });
+  translatePage();
   // Tilting the card with a finger or the mouse moves its reflection
   app.addEventListener('pointermove', (e) => {
     const card = e.target.closest && e.target.closest('.winner-card');

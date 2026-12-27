@@ -1,11 +1,13 @@
 /* Which card the winner gets. No DOM.
    chance: how many of 100 wins earned it in 24,000 simulated games to 6,000 points. The rarer, the more precious. */
 (function (root, factory) {
-  const api = factory();
-  if (typeof module === 'object' && module.exports) module.exports = api;
+  const node = typeof module === 'object' && module.exports;
+  const api = factory(node ? require('./lang.js') : root.Lang);
+  if (node) module.exports = api;
   else root.Awards = api;
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (Lang) {
   'use strict';
+  const { T, number } = Lang;
   const TIERS = [
     { name: 'Common', from: 60, to: 74 },
     { name: 'Rare', from: 75, to: 84 },
@@ -117,9 +119,9 @@
     };
   }
   const chanceText = (a) => {
-    const often = a.chance >= 100 ? 'Every win' : `About 1 in ${Math.round(100 / a.chance).toLocaleString('en-US')} wins`;
-    return a.secret ? `A secret card${a.clock ? '' : `. ${often}`}` : often;
+    const often = a.chance >= 100 ? T('Every win') : T('About 1 in {0} wins', number(Math.round(100 / a.chance)));
+    return a.secret ? T('A secret card') + (a.clock ? '' : `. ${often}`) : often;
   };
-  const fullTitle = (a) => `${a.golden ? 'Golden ' : ''}${byId(a.id).title}`;
+  const fullTitle = (a) => (a.golden ? T('Golden {0}', T(byId(a.id).title)) : T(byId(a.id).title));
   return { TARGET, TIERS, LIST, byId, of, clean, chanceText, fullTitle };
 });

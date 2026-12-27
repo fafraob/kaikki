@@ -9,7 +9,7 @@
   <meta name="description" content="A free dice and card game for 2 to 10 players, on one shared device or everyone on their own phone.">
   <meta name="theme-color" content="#e6ebe9">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=15">
+  <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
   <div id="app"><noscript>Kaikki needs JavaScript to run.</noscript></div>
@@ -20,8 +20,10 @@
   <div id="berries" aria-hidden="true"></div>
   <div id="confetti" aria-hidden="true"></div>
 
-  <dialog id="rules" aria-labelledby="rules-title">
-    <h2 id="rules-title">How to play</h2>
+  <dialog id="rules" aria-label="Kaikki">
+    <div class="langs" role="group" aria-label="Language / Sprache"><button type="button" data-lang="en" lang="en">English</button><button type="button" data-lang="de" lang="de">Deutsch</button></div>
+    <div lang="en">
+    <h2>How to play</h2>
     <p>Be the first to reach the points you chose at the start, normally 6,000.</p>
     <h3>Your turn</h3>
     <ol>
@@ -30,11 +32,11 @@
       <li>Bank your points, or roll the dice that are left. If nothing scores, the points from this turn are gone.</li>
     </ol>
     <p>Setting aside all six dice is a <strong>Kaikki</strong>, Finnish for “all”. You can then bank, or draw another card and risk what you have.</p>
-    <p>With on-screen dice, the turn order is shuffled when the game starts. If nothing scores, the next turn starts by itself after five seconds, or when you tap “Next”. The bell at the top turns the sound of this device on and off. Browsers need one tap on every device before they play sound.</p>
+    <p>With on-screen dice, the turn order is shuffled when the game starts. If nothing scores, the next turn starts by itself after five seconds, or when you tap “Next”. Sound is off when you open the page. Tap the speaker at the top of each device that should play it.</p>
     <p>After you bank, the next player’s card comes up by itself. “Undo” takes back the last step, even after the turn has moved on. It can’t take back an on-screen roll.</p>
     <h3>Everyone on their own phone</h3>
     <p>Choose “One each” under Phones. The others scan the code or open the link you send them, and type their name. When it’s your turn, you roll on your own phone, and everyone sees the card, the dice and the scores.</p>
-    <p>Kaikki has to stay open on the phone that started the game. If someone’s phone is gone, that phone can play or skip their turn. They get their place back when they open the page again.</p>
+    <p>Everyone can choose their own language, even in the same game. Kaikki has to stay open on the phone that started the game. If someone’s phone is gone, that phone can play or skip their turn. They get their place back when they open the page again.</p>
     <h3>With your own dice</h3>
     <p>Play each card at the table, then type in what your dice scored on it, without the bonus.</p>
     <ul>
@@ -53,63 +55,110 @@
       <tr><th scope="row">Three 2s, 3s, 4s, 5s or 6s in one roll</th><td>200, 300, 400, 500 or 600</td></tr>
     </table>
     <h3>The 56 cards</h3>
-    <table id="card-list"></table>
+    <table class="card-list"></table>
     <h3>The winner’s card</h3>
     <p>In games to 6,000 points, the winner gets a card with their name, numbers, date and time. The rarest thing you achieved decides which one; everything else becomes a badge and raises the rating. Kaikkis and a big best turn raise it too. Each level has its own shape. Rare cards have a silver reflection, epic ones a crown and gold, and legendary ones wings, a rainbow and a picture over the whole card. The pattern in the reflection is a surprise. Only the winner’s phone can save the card as a picture.</p>
     <p>With a little luck, about 1 time in 20, any card appears as a golden version. There are also five secret cards that aren’t listed here.</p>
-    <table id="award-list"></table>
+    <table class="award-list"></table>
     <h3>About this site</h3>
     <p>A free hobby project for family and friends. Names and scores are saved only in this browser. There are no cookies, ads or tracking. The site is hosted on GitHub Pages, which logs visitors’ IP addresses for security.</p>
     <p>Dice sounds by Kenney (kenney.nl), coins by LordTomorrow and Vinrax, cheering by starlite. All are free to use.</p>
     <p>If you connect other devices, the free PeerJS service introduces them to each other and sees their IP addresses and the connection code. Names and scores go from device to device, encrypted. If a direct path is blocked, PeerJS passes the encrypted data on.</p>
     <h3>Legal notice</h3>
     <p>Media owner and publisher: Fabio Francisco Oberweger, Vienna, Austria. A private, non-commercial website offering a free dice game.</p>
-    <form method="dialog"><button class="btn primary">Close</button></form>
+    </div>
+    <div lang="de">
+    <h2>So wird gespielt</h2>
+    <p>Wer zuerst die Punkte erreicht, die ihr am Anfang gewählt habt, gewinnt. Normalerweise sind das 6.000.</p>
+    <h3>Du bist dran</h3>
+    <ol>
+      <li>Deine Runde beginnt mit einer neuen Karte. Sie gibt das Ziel vor.</li>
+      <li>Würfle und tippe auf die Würfel, die du herauslegen willst. Tippe noch einmal darauf, um sie zurückzulegen. Mindestens einer muss zählen.</li>
+      <li>Sichere deine Punkte oder würfle mit den übrigen Würfeln weiter. Wenn nichts zählt, sind die Punkte dieser Runde weg.</li>
+    </ol>
+    <p>Wenn du alle sechs Würfel herausgelegt hast, ist das ein <strong>Kaikki</strong>, das finnische Wort für „alle“. Dann kannst du sichern oder noch eine Karte ziehen und alles riskieren.</p>
+    <p>Mit Würfeln am Bildschirm wird die Reihenfolge beim Start gemischt. Wenn nichts zählt, geht es nach fünf Sekunden von selbst weiter, oder sobald du auf „Weiter“ tippst. Der Ton ist aus, wenn du die Seite öffnest. Tippe oben auf den Lautsprecher, und zwar auf jedem Gerät, das ihn spielen soll.</p>
+    <p>Nach dem Sichern kommt die nächste Karte von selbst. „Zurück“ macht den letzten Schritt rückgängig, auch wenn schon jemand anderer dran ist. Einen Wurf am Bildschirm kann es nicht zurücknehmen.</p>
+    <h3>Alle am eigenen Handy</h3>
+    <p>Wähle bei Handys „Alle am eigenen“. Die anderen scannen den Code oder öffnen den Link, den du ihnen schickst, und geben ihren Namen ein. Wenn du dran bist, würfelst du auf deinem Handy, und alle sehen die Karte, die Würfel und die Punkte.</p>
+    <p>Alle können ihre eigene Sprache wählen, auch im selben Spiel. Kaikki muss auf dem Handy offen bleiben, das das Spiel gestartet hat. Wenn ein Handy weg ist, kann dieses erste Handy die Runde übernehmen oder überspringen. Wer die Seite wieder öffnet, bekommt den eigenen Platz zurück.</p>
+    <h3>Mit eigenen Würfeln</h3>
+    <p>Spielt jede Karte am Tisch und tippt dann ein, was die Würfel dabei gezählt haben, ohne den Bonus.</p>
+    <ul>
+      <li><strong>Kaikki!</strong> Alle sechs Würfel sind herausgelegt. Der Bonus der Karte kommt von selbst dazu. Dann sicherst du oder riskierst eine neue Karte.</li>
+      <li><strong>Sichern</strong> Du hast vorher aufgehört. Du behältst die Punkte, ohne den Bonus.</li>
+      <li><strong>Keine Punkte</strong> Nichts hat gezählt. Alles aus dieser Runde ist weg.</li>
+    </ul>
+    <p>Punkte, die mit den Würfeln nicht möglich sind, werden nicht angenommen. Bei Gezeiten, Wanderweg und Mittsommer tippst du nichts ein, weil nur das Kaikki zählt.</p>
+    <p>Karten und Punkte können auf einem zweiten Gerät zu sehen sein. Wähle beim Start „Zweites Gerät“ und scanne damit den Code. Wenn die Verbindung abreißt, erscheint die Karte so lange auf dem Gerät mit dem Punktestand.</p>
+    <p>Auch ohne Verbindung kann das zweite Gerät ein einfacher Kartenstapel sein. Dann rechnet ihr den Bonus der Karte selbst dazu und tippt für jede geschaffte Gezeiten-Karte auf „+/− Gezeiten“, damit Platz eins 1.000 verliert.</p>
+    <h3>Was zählt</h3>
+    <table>
+      <tr><th scope="row">Eine einzelne 1</th><td>100</td></tr>
+      <tr><th scope="row">Eine einzelne 5</th><td>50</td></tr>
+      <tr><th scope="row">Drei Einser in einem Wurf</th><td>1.000</td></tr>
+      <tr><th scope="row">Drei 2er, 3er, 4er, 5er oder 6er in einem Wurf</th><td>200, 300, 400, 500 oder 600</td></tr>
+    </table>
+    <h3>Die 56 Karten</h3>
+    <table class="card-list"></table>
+    <h3>Die Siegerkarte</h3>
+    <p>Bei Spielen bis 6.000 Punkte bekommt, wer gewinnt, eine Karte mit Namen, Zahlen, Datum und Uhrzeit. Das Seltenste, das du geschafft hast, bestimmt die Karte. Alles andere wird ein Abzeichen und erhöht die Wertung, genauso wie Kaikkis und eine starke beste Runde. Jede Stufe hat ihre eigene Form. Seltene Karten schimmern silbern, epische haben eine Krone und Gold, legendäre haben Flügel, einen Regenbogen und ein Bild über die ganze Karte. Das Muster im Schimmer ist eine Überraschung. Nur das Handy, das gewonnen hat, kann die Karte als Bild sichern.</p>
+    <p>Mit etwas Glück, etwa bei jedem 20. Sieg, kommt eine Karte in Gold. Außerdem gibt es fünf geheime Karten, die hier nicht stehen.</p>
+    <table class="award-list"></table>
+    <h3>Über diese Seite</h3>
+    <p>Ein kostenloses Hobbyprojekt für Familie und Freunde. Namen und Punkte werden nur in diesem Browser gespeichert. Es gibt keine Cookies, keine Werbung und kein Tracking. Die Seite liegt bei GitHub Pages, das aus Sicherheitsgründen die IP-Adressen der Besuche aufzeichnet.</p>
+    <p>Würfelgeräusche von Kenney (kenney.nl), Münzen von LordTomorrow und Vinrax, Jubel von starlite. Alle dürfen frei verwendet werden.</p>
+    <p>Wenn du andere Geräte verbindest, macht der kostenlose Dienst PeerJS sie miteinander bekannt und sieht dabei ihre IP-Adressen und den Verbindungscode. Namen und Punkte gehen verschlüsselt von Gerät zu Gerät. Ist der direkte Weg blockiert, leitet PeerJS die verschlüsselten Daten weiter.</p>
+    <h3>Impressum</h3>
+    <p>Medieninhaber und Herausgeber: Fabio Francisco Oberweger, Wien, Österreich. Eine private, nicht kommerzielle Website mit einem kostenlosen Würfelspiel.</p>
+    </div>
+    <form method="dialog"><button class="btn primary" data-t="Close">Close</button></form>
   </dialog>
 
   <dialog id="link" aria-labelledby="link-title">
-    <h2 id="link-title">Connect the card deck</h2>
+    <h2 id="link-title" data-t="Connect the card deck">Connect the card deck</h2>
     <p id="link-text"></p>
-    <p id="link-local" class="hint" hidden>This copy of Kaikki is open from this computer only. A second window here can join with the code. To use another device, open the page through this computer’s network address.</p>
+    <p id="link-local" class="hint" hidden data-t="This copy of Kaikki is open from this computer only. A second window here can join with the code. To use another device, open the page through this computer’s network address.">This copy of Kaikki is open from this computer only. A second window here can join with the code. To use another device, open the page through this computer’s network address.</p>
     <div id="link-qr"></div>
     <p id="link-code"></p>
-    <button type="button" class="btn wide" id="send-link">Copy link</button>
+    <button type="button" class="btn wide" id="send-link" data-t="Copy link">Copy link</button>
     <p id="link-status" role="status"></p>
     <form method="dialog" class="row">
-      <button type="button" class="btn" id="unlink">Play without connecting</button>
-      <button class="btn primary">Close</button>
+      <button type="button" class="btn" id="unlink" data-t="Play without connecting">Play without connecting</button>
+      <button class="btn primary" data-t="Close">Close</button>
     </form>
   </dialog>
 
   <dialog id="join" aria-labelledby="join-title">
-    <h2 id="join-title">Use as card deck</h2>
+    <h2 id="join-title" data-t="Use as card deck">Use as card deck</h2>
     <form id="join-form">
-      <label for="join-code" id="join-label">Code from the score keeper’s device</label>
+      <label for="join-code" id="join-label" data-t="Code from the score keeper’s device">Code from the score keeper’s device</label>
       <input id="join-code" name="code" required maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <div class="row">
-        <button type="button" class="btn" id="join-alone">Use without connecting</button>
-        <button class="btn primary">Connect</button>
+        <button type="button" class="btn" id="join-alone" data-t="Use without connecting">Use without connecting</button>
+        <button class="btn primary" data-t="Connect">Connect</button>
       </div>
     </form>
-    <form method="dialog"><button class="link">Cancel</button></form>
+    <form method="dialog"><button class="link" data-t="Cancel">Cancel</button></form>
   </dialog>
 
   <dialog id="confirm-new" aria-labelledby="confirm-title">
-    <h2 id="confirm-title">Leave this game?</h2>
-    <p>The current scores will be lost.</p>
+    <h2 id="confirm-title" data-t="Leave this game?">Leave this game?</h2>
+    <p data-t="The current scores will be lost.">The current scores will be lost.</p>
     <form method="dialog" class="row">
-      <button class="btn" value="stay">Keep playing</button>
-      <button class="btn primary" value="leave">Leave game</button>
+      <button class="btn" value="stay" data-t="Keep playing">Keep playing</button>
+      <button class="btn primary" value="leave" data-t="Leave game">Leave game</button>
     </form>
   </dialog>
 
-  <script src="game.js?v=15"></script>
-  <script src="art.js?v=15"></script>
-  <script src="awards.js?v=15"></script>
-  <script src="cards.js?v=15"></script>
-  <script src="room.js?v=15"></script>
-  <script src="sound.js?v=15"></script>
-  <script src="link.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+  <script src="game.js?v=16"></script>
+  <script src="art.js?v=16"></script>
+  <script src="lang.js?v=16"></script>
+  <script src="awards.js?v=16"></script>
+  <script src="cards.js?v=16"></script>
+  <script src="room.js?v=16"></script>
+  <script src="sound.js?v=16"></script>
+  <script src="link.js?v=16"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

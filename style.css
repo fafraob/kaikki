@@ -211,9 +211,14 @@ a.link { display: inline-flex; align-items: center; }
 .actions .btn { flex: 1 1 0; min-width: 0; padding-inline: 8px; }
 
 .top nav { align-items: center; }
-.bell { width: 44px; height: 44px; padding: 10px; margin-right: -10px; color: var(--spruce); }
-.bell svg { stroke-width: 1.8; stroke-linejoin: round; }
-:is([data-card=lights], [data-card=tide]) .top .bell { color: #eef7f2; }
+.less { display: none; }
+html[lang=en] #rules > [lang=de], html[lang=de] #rules > [lang=en] { display: none; }
+.langs { display: flex; gap: 8px; margin-bottom: 16px; }
+.langs button { min-height: 44px; padding: 6px 18px; border: 2px solid var(--spruce); border-radius: 22px; background: none; color: var(--spruce); font-weight: 600; }
+.langs [aria-pressed=true] { background: var(--spruce); color: var(--paper); }
+.speaker { width: 44px; height: 44px; padding: 10px; margin-right: -10px; color: var(--spruce); }
+.speaker svg { stroke-width: 1.8; stroke-linejoin: round; }
+:is([data-card=lights], [data-card=tide]) .top .speaker { color: #eef7f2; }
 .player.plain { padding-left: 12px; }
 .counting { position: relative; overflow: hidden; isolation: isolate; border-radius: 12px; }
 .counting::after { content: ""; position: absolute; z-index: -1; left: 0; bottom: 0; height: 5px; width: 100%; background: var(--sun); transform-origin: left; animation: fill 5s var(--gone) linear both; }
@@ -248,7 +253,7 @@ a.link { display: inline-flex; align-items: center; }
 .won strong { font-size: 1.5rem; }
 .setup-art.trophy { height: clamp(170px, 32vh, 320px); }
 @media (max-width: 430px) { .top nav { gap: 12px; } }
-@media (max-width: 385px) { .top nav { gap: 8px; } .top h1 { font-size: 1.15rem; } .more { display: none; } .play, .table { gap: 10px; } }
+@media (max-width: 385px) { .top nav { gap: 8px; } .top h1 { font-size: 1.15rem; } .more { display: none; } .less { display: inline; } .play, .table { gap: 10px; } }
 
 @media (hover: hover) {
   .btn:not(:disabled):hover { background: var(--ink); border-color: var(--ink); color: var(--paper); }
