@@ -93,14 +93,26 @@ test('snowed in loses held points', () => {
 test('northern lights keeps points on a null and cannot be stopped', () => {
   const s = setup('lights');
   dice(s, 1, 5, 2, 2, 2, 2);
+  pick(s, 0, 1, 2);
   assert.equal(s.selected.length, 5);
   assert.equal(K.canBank(s), false);
   dice(s, 1);
+  pick(s, 0);
   K.clearSix(s);
   assert.equal(s.phase, 'roll');
   assert.equal(s.kept.length, 0);
   dice(s, 2, 2, 3, 3, 4, 6);
   assert.equal(s.players[0].score, 450);
+});
+
+test('northern lights: the player chooses which dice to set aside', () => {
+  const s = setup('lights');
+  dice(s, 1, 5, 2, 2, 2, 4);
+  assert.deepEqual([s.selected, K.canRoll(s), K.canToggle(s, 5)], [[], false, false], 'nothing is chosen yet, and at least one die is needed');
+  pick(s, 0, 1); pick(s, 1);
+  assert.deepEqual([s.selected, K.turnPoints(s), K.canRoll(s), K.canBank(s)], [[0], 100, true, false]);
+  dice(s, 2, 3, 4, 6, 6);
+  assert.deepEqual([s.result.type, s.players[0].score], ['lights', 100]);
 });
 
 test('tide: fixed 1000, tied leaders lose 1000', () => {

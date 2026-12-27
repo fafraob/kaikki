@@ -7,7 +7,7 @@
   const SAVE = 'kaikki.game';
   const SETUP = 'kaikki.setup';
   const HISTORY = 'kaikki.history';
-  const VERSION = 11; // raise together with ?v= in index.html, so that no device mixes old and new files
+  const VERSION = 12; // raise together with ?v= in index.html, so that no device mixes old and new files
   const DECK = 'kaikki.deck';
   const ME = 'kaikki.me';
   const AUTO = 5000; // on-screen dice: a result moves on by itself after this time
@@ -294,7 +294,6 @@
         return `${who}, roll the dice.`;
       case 'select':
         if (K.completesSix(s)) return 'Kaikki! Roll all six again.';
-        if (s.card.type === 'lights') return 'Every scoring die is set aside for you.';
         if (s.selected.length) return K.canBank(s) ? 'Bank your points or roll on.' : 'Roll on. You can’t stop yet.';
         return s.card.type === 'trail' ? 'Tap the new numbers to set them aside.' : 'Tap the dice you want to set aside.';
       case 'cleared': {
@@ -395,7 +394,7 @@
       const next = s.players[(s.current + 1) % s.players.length].name;
       return btn('next', `Next: ${esc(next)}`, true).replace('btn primary', `btn primary ${counting()}`);
     }
-    if (K.completesSix(s)) return btn('rollAll', 'Roll all six again', true); // Northern Lights
+    if (K.completesSix(s)) return btn('rollAll', 'Roll all six again', true); // a Northern Lights turn saved before its dice could be chosen
     const left = K.DICE - s.kept.length - s.selected.length;
     return (K.CARDS[s.card.type].canStop ? btn('bank', K.canBank(s) ? `Bank ${pts}` : 'Bank', false, !K.canBank(s)) : '') +
       btn('roll', s.selected.length ? `Roll ${left} ${left === 1 ? 'die' : 'dice'}` : 'Roll again', true, !K.canRoll(s));
@@ -800,7 +799,7 @@
   function winnerCard(award) {
     const tier = Awards.byId(award.id).tier;
     return `<div class="winner-card tier${tier}" style="--gone:-${Math.round(performance.now() - wonAt)}ms;--t:-${Math.round(performance.now())}ms"><div class="turning">
-      <div class="side front">${Cards.draw(award)}</div><div class="side back">${Cards.back(award.golden)}</div></div></div>`;
+      <div class="side front">${Cards.draw(award)}</div><div class="side back">${Cards.back(award)}</div></div></div>`;
   }
   const maySave = () => (guest ? room.you === game.winners[0] : !game.phones || !game.players[game.winners[0]].id);
   function preparePicture() {

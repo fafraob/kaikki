@@ -54,7 +54,7 @@ Had her last roll been 3 and 4, nothing would have scored and all of it would ha
 
 ## The winner's card
 
-In games to 6,000 points, the winner gets a card with their name, numbers, date and time, and can save it as a picture. There are 35 different cards from Common to Legendary, for example for 5 Kaikkis in one game, a comeback from 3,000 points behind, or 5,000 points in one turn. Five are secret, and about 1 win in 20 gives a golden version. How rare the achievements are was measured in 24,000 simulated games.
+In games to 6,000 points, the winner gets a card with their name, numbers, date and time, and can save it as a picture. There are 56 different cards from Common to Legendary, for example for 5 Kaikkis in one game, a comeback from 3,000 points behind, or 5,000 points in one turn. Five are secret, and about 1 win in 20 gives a golden version. How rare the achievements are was measured in 24,000 simulated games.
 
 ## Ways to play
 

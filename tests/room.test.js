@@ -22,7 +22,7 @@ test('phones: every moment of a game looks the same on the other phones', () => 
       else if (s.phase === 'roll') K.roll(s);
       else if (K.completesSix(s)) K.clearSix(s);
       else {
-        if (s.card.type !== 'lights') s.roll.forEach((_, i) => { if (!s.selected.includes(i)) K.toggle(s, i); });
+        s.roll.forEach((_, i) => { if (!s.selected.includes(i)) K.toggle(s, i); });
         if (K.canBank(s) && Math.random() < 0.4) K.bank(s); else if (!K.completesSix(s)) K.roll(s);
       }
     }

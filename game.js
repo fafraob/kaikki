@@ -63,12 +63,14 @@
     };
     startTurn(s, rng);
     s.golden = rng(20) === 0; // the winner's card will be a golden one; settled now, so that Undo can't try again
+    s.foil = rng(5); // and so is the pattern in its reflection
     return s;
   }
 
   // What each player achieved in this game, for the winner's card (awards.js)
   const newStats = () => ({
-    turns: 0, kaikkis: 0, best: 0, lost: 0, busts: 0, snows: 0, chain: 0, oneThrow: 0, taken: 0, lights: 0, behind: 0, done: {},
+    turns: 0, kaikkis: 0, best: 0, lost: 0, busts: 0, snows: 0, chain: 0, oneThrow: 0, taken: 0, lights: 0, behind: 0, nerves: 0, dares: 0,
+    aces: 0, echo: 0, run: 0, safe: 0, hot: 0, hottest: 0, cold: 0, banks: 0, leads: 0, worst: 0, done: {},
   });
   // Games saved before achievements were counted start counting late
   function statsOf(s, i = s.current) {
@@ -83,6 +85,7 @@
     s.carried = 0; // points from cards already completed this turn
     s.tides = 0; // Tide cards completed this turn, applied to the leader on banking
     s.chain = 0; // Kaikkis in this turn
+    s.dared = false; // went on with 2,000 or more at risk
     s.kaikki = null; // the last completed card: { type, value, from, to }
     s.result = null;
     if (s.cards) return draw(s, rng);
@@ -124,7 +127,7 @@
 
   function canToggle(s, i) {
     if (s.phase !== 'select') return false;
-    if (s.card.type === 'lights' || !dieScores(s, i)) return false;
+    if (!dieScores(s, i)) return false;
     const v = s.roll[i];
     if (s.selected.includes(i)) return true;
     if (s.card.type === 'trail') return !selectedValues(s).includes(v); // one die per number
@@ -146,16 +149,6 @@
     s.selected = on ? s.selected.filter((j) => !group.includes(j)) : [...s.selected, ...group];
   }
 
-  function everyScoringDie(s) {
-    const picked = [];
-    for (let v = 1; v <= 6; v++) {
-      const idx = s.roll.map((_, j) => j).filter((j) => s.roll[j] === v);
-      const n = v === 1 || v === 5 ? idx.length : Math.floor(idx.length / 3) * 3;
-      picked.push(...idx.slice(0, n));
-    }
-    return picked;
-  }
-
   const selectedValues = (s) => s.selected.map((i) => s.roll[i]);
   const selectionPoints = (s) => (s.card && s.card.type === 'trail' ? 0 : scoreDice(selectedValues(s)) || 0);
   const completesSix = (s) => s.phase === 'select' && s.kept.length + s.selected.length === DICE;
@@ -168,6 +161,7 @@
 
   function draw(s, rng = randomInt) {
     if (s.phase !== 'draw' && s.phase !== 'cleared') return;
+    if (s.phase === 'cleared' && s.carried >= 2000) s.dared = true;
     if (!s.deck.length) s.deck = newDeck(rng);
     s.card = s.deck.pop();
     resetDice(s);
@@ -251,11 +245,8 @@
     s.roll = Array.from({ length: DICE - s.kept.length }, () => rng(6) + 1);
     s.selected = [];
     s.phase = 'select';
-    if (!s.roll.some((_, i) => dieScores(s, i))) {
-      nothingScores(s);
-    } else if (s.card.type === 'lights') {
-      s.selected = everyScoringDie(s);
-    }
+    if (!s.roll.some((_, i) => dieScores(s, i))) nothingScores(s);
+    else if (s.roll.length === 1 && s.card.type !== 'lights' && s.carried + s.dicePoints >= 1000) statsOf(s).nerves = (statsOf(s).nerves || 0) + 1;
   }
 
   function nothingScores(s) {
@@ -265,6 +256,7 @@
   }
 
   function keepSelected(s) {
+    if (s.card.type !== 'trail' && countOf(selectedValues(s), 1) >= 3) statsOf(s).aces = (statsOf(s).aces || 0) + 1;
     s.dicePoints += selectionPoints(s);
     s.kept.push(...selectedValues(s));
     s.roll = [];
@@ -305,7 +297,7 @@
     } else {
       s.carried += s.dicePoints;
       if (type === 'berries') s.carried += s.card.value;
-      if (type === 'echo') s.carried *= 2;
+      if (type === 'echo') { mine.echo = Math.max(mine.echo || 0, s.carried); s.carried *= 2; }
     }
     s.dicePoints = 0;
     s.kaikki = { type, value: s.card.value, from, to: s.carried };
@@ -347,17 +339,37 @@
     end(s, 'banked', turnPoints(s), 0);
   }
 
+  // Good and bad turns in a row. Older saves lack some of these numbers.
+  function countRuns(mine, type, gained, lost) {
+    const add = (key, n = 1) => { mine[key] = (mine[key] || 0) + n; };
+    if (gained > 0) {
+      add('banks');
+      add('run');
+      if (gained >= 1000) add('hot'); else mine.hot = 0;
+    } else {
+      mine.run = mine.hot = 0;
+      if (!mine.banks && type !== 'skip') add('cold'); // failed turns before the first points
+    }
+    mine.safe = Math.max(mine.safe || 0, mine.run);
+    mine.hottest = Math.max(mine.hottest || 0, mine.hot);
+    mine.worst = Math.max(mine.worst || 0, lost);
+  }
+
   function end(s, type, gained, lost) {
     const hit = [];
     if (type === 'banked' || type === 'lights') for (let n = s.tides; n > 0; n--) hitLeaders(s, hit);
     const p = s.players[s.current];
     p.score += gained;
     const mine = statsOf(s);
+    const rest = Math.max(...s.players.filter((x) => x !== p).map((x) => x.score));
+    if (p.score > rest && p.score - gained < rest) mine.leads = (mine.leads || 0) + 1; // overtook everyone
     mine.turns++;
     mine.best = Math.max(mine.best, gained);
     mine.lost += lost;
     if (type === 'bust' || type === 'none') mine.busts++;
     if (type === 'snow') mine.snows++;
+    countRuns(mine, type, gained, lost);
+    if (s.dared && (type === 'banked' || type === 'lights')) mine.dares = (mine.dares || 0) + 1;
     if (type === 'lights') mine.lights = Math.max(mine.lights, gained);
     const top = Math.max(...s.players.map((x) => x.score));
     s.players.forEach((x, i) => { statsOf(s, i).behind = Math.max(statsOf(s, i).behind, top - x.score); });
